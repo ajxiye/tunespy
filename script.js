@@ -359,8 +359,7 @@
         const results = await searchITunes(seed, artistInput ? 100 : 50);
         for (const song of results) {
           const catalogueArtist = normalize(song.artistName);
-          // Keep the artist match tight. Broad searches such as "top hits"
-          // routinely return covers and unrelated compilation tracks.
+          // Keep the match tight so unrelated covers and compilation tracks are excluded.
           const artistMatches = artistInput
             ? catalogueArtist.includes(artistNeedle)
             : catalogueArtist === normalize(seed);
