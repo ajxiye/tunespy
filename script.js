@@ -319,17 +319,25 @@
   }
 
   function chartEntryId(entry) {
-    const candidates = [entry && entry.url, entry && entry.id];
+    const numericId = String(entry && entry.id || "").trim();
+    if (/^\d+$/.test(numericId)) return numericId;
+
+    const candidates = [entry && entry.url, entry && entry.id].filter(Boolean);
+    // Prefer the track-specific ?i= value; the final path segment can be an album ID.
     for (const candidate of candidates) {
-      const raw = String(candidate || "").trim();
-      if (!raw) continue;
       try {
-        const parsed = new URL(raw);
+        const parsed = new URL(String(candidate), window.location.href);
         const queryId = parsed.searchParams.get("i");
         if (queryId && /^\d+$/.test(queryId)) return queryId;
+      } catch { /* try the next representation */ }
+    }
+    for (const candidate of candidates) {
+      try {
+        const parsed = new URL(String(candidate), window.location.href);
         const pathIds = parsed.pathname.match(/\d+/g);
         if (pathIds && pathIds.length) return pathIds[pathIds.length - 1];
-      } catch { /* RSS can return a bare numeric track ID */ }
+      } catch { /* a bare ID is handled below */ }
+      const raw = String(candidate).trim();
       if (/^\d+$/.test(raw)) return raw;
     }
     return "";
