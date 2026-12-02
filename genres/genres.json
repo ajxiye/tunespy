@@ -1,0 +1,19 @@
+{
+  "files": [
+    "pop.txt",
+    "hip-hop.txt",
+    "rock.txt",
+    "alternative.txt",
+    "dance.txt",
+    "r-and-b.txt",
+    "country.txt",
+    "post-hardcore.txt",
+    "metalcore.txt",
+    "pop-punk.txt",
+    "indie.txt",
+    "lo-fi.txt",
+    "disco.txt",
+    "punk.txt",
+    "electronic.txt"
+  ]
+}
