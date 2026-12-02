@@ -29,6 +29,23 @@
     "Lo-Fi": { term: "lo fi", family: "subgenre" }
   };
 
+
+  const ARTIST_POOLS = {
+    "All": ["Taylor Swift", "The Weeknd", "Billie Eilish", "Drake", "Sabrina Carpenter", "Olivia Rodrigo", "Dua Lipa", "Post Malone", "Kendrick Lamar", "Ed Sheeran", "Linkin Park", "Coldplay", "Green Day", "Paramore", "SZA", "Ariana Grande", "Harry Styles", "Hozier", "Doja Cat", "Benson Boone"],
+    "Pop": ["Taylor Swift", "Billie Eilish", "Sabrina Carpenter", "Olivia Rodrigo", "Dua Lipa", "Ariana Grande", "Harry Styles", "Chappell Roan", "Tate McRae", "The Weeknd", "Lorde", "Carly Rae Jepsen"],
+    "Hip-Hop": ["Drake", "Kendrick Lamar", "J. Cole", "Travis Scott", "Tyler the Creator", "Doja Cat", "Post Malone", "21 Savage", "Childish Gambino", "Mac Miller"],
+    "Rock": ["Foo Fighters", "Green Day", "Linkin Park", "Muse", "Radiohead", "Queens of the Stone Age", "The Killers", "Paramore", "Red Hot Chili Peppers", "The Smashing Pumpkins"],
+    "Alternative": ["Linkin Park", "Radiohead", "The Neighbourhood", "Twenty One Pilots", "Arctic Monkeys", "Imagine Dragons", "Tame Impala", "Gorillaz", "The Strokes", "Nothing But Thieves"],
+    "Dance": ["Calvin Harris", "The Chainsmokers", "David Guetta", "Avicii", "Disclosure", "Swedish House Mafia", "Marshmello", "Zedd", "Clean Bandit", "RÜFÜS DU SOL"],
+    "R&B": ["SZA", "Frank Ocean", "The Weeknd", "Brent Faiyaz", "Daniel Caesar", "Summer Walker", "Alicia Keys", "Usher", "Miguel", "H.E.R."],
+    "Country": ["Morgan Wallen", "Luke Combs", "Zach Bryan", "Chris Stapleton", "Kacey Musgraves", "Carrie Underwood", "Megan Moroney", "Lainey Wilson", "Luke Bryan", "Dierks Bentley"],
+    "Post-Hardcore": ["Pierce the Veil", "Sleeping with Sirens", "Silverstein", "Saosin", "A Skylit Drive", "Underoath", "Dance Gavin Dance", "Chiodos", "From First to Last", "The Used", "Emarosa", "Senses Fail"],
+    "Metalcore": ["Bring Me the Horizon", "Bullet for My Valentine", "Architects", "Killswitch Engage", "Bad Omens", "Spiritbox", "The Devil Wears Prada", "August Burns Red", "Motionless in White", "I Prevail"],
+    "Pop Punk": ["Blink-182", "Paramore", "Sum 41", "Neck Deep", "All Time Low", "New Found Glory", "State Champs", "Fall Out Boy", "The Story So Far", "Good Charlotte"],
+    "Indie": ["Tame Impala", "Arctic Monkeys", "The Strokes", "Glass Animals", "The 1975", "Cage the Elephant", "Mac DeMarco", "Vampire Weekend", "The Wombats", "Phoebe Bridgers"],
+    "Lo-Fi": ["Powfu", "Joji", "idealism", "Jinsang", "potsu", "Nymano", "eevee", "L'indécis", "Sleepy Fish", "beabadoobee"]
+  };
+
   const DIFFICULTIES = {
     easy: { hint: "Starts at the beginning. No tricks, just ears.", minStart: 0, maxStart: 0, maxUnlock: 30 },
     medium: { hint: "A little shuffle. The clip can start a few seconds in.", minStart: 1, maxStart: 6, maxUnlock: 30 },
@@ -325,42 +342,55 @@
   }
 
   async function getRunSongs() {
-    const config = GENRES[state.genre] || GENRES.All;
-    const artist = el.artist.value.trim();
-    const terms = [];
-    if (artist && state.genre !== "All") terms.push(artist + " " + config.term);
-    if (artist) terms.push(artist);
-    if (state.genre !== "All") terms.push(config.term);
-    if (!terms.length) terms.push(config.term, "top hits");
-    const combined = new Map();
-    let bestList = [];
-    for (const term of [...new Set(terms)]) {
-      el.setupStatus.textContent = "searching for " + term + "...";
-      const found = await searchITunes(term, 100);
-      for (const song of found) {
-        const key = song.trackId ? "id:" + song.trackId : normalize(song.trackName) + "|" + normalize(song.artistName);
-        if (!combined.has(key)) combined.set(key, song);
+    const artistInput = el.artist.value.trim();
+    const artistNeedle = normalize(artistInput);
+    const requestedGenre = state.genre;
+    const config = GENRES[requestedGenre] || GENRES.All;
+    const artistPool = ARTIST_POOLS[requestedGenre] || ARTIST_POOLS.All;
+    const seeds = artistInput ? [artistInput] : shuffle(artistPool).slice(0, 4);
+    const foundTracks = new Map();
+    let lastSearchError = null;
+
+    for (const seed of seeds) {
+      el.setupStatus.textContent = artistInput
+        ? "looking up " + seed + "..."
+        : "finding tracks from " + seed + "...";
+      try {
+        const results = await searchITunes(seed, artistInput ? 100 : 50);
+        for (const song of results) {
+          const catalogueArtist = normalize(song.artistName);
+          // Keep the artist match tight. Broad searches such as "top hits"
+          // routinely return covers and unrelated compilation tracks.
+          const artistMatches = artistInput
+            ? catalogueArtist.includes(artistNeedle)
+            : catalogueArtist === normalize(seed);
+          if (!artistMatches) continue;
+          if (requestedGenre !== "All" && config.family !== "subgenre" && !genreMatches(song, requestedGenre)) continue;
+          const key = song.trackId ? "id:" + song.trackId : normalize(song.trackName) + "|" + catalogueArtist;
+          if (!foundTracks.has(key)) foundTracks.set(key, song);
+        }
+      } catch (error) {
+        if (error && error.name === "AbortError") throw error;
+        lastSearchError = error;
       }
-      let candidates = Array.from(combined.values());
-      if (artist) {
-        const needle = normalize(artist);
-        const matches = candidates.filter((song) => normalize(song.artistName).includes(needle));
-        if (matches.length) candidates = matches;
-      }
-      if (state.genre !== "All" && config.family !== "subgenre") {
-        const matches = candidates.filter((song) => genreMatches(song, state.genre));
-        if (matches.length >= ROUND_COUNT) candidates = matches;
-      }
-      if (candidates.length > bestList.length) bestList = candidates;
-      if (bestList.length >= 12) break;
+
+      // One artist usually supplies enough variety; otherwise blend the next
+      // seed to keep the run varied without hitting Apple's search limit.
+      if (foundTracks.size >= 35) break;
     }
-    if (bestList.length < ROUND_COUNT) {
-      throw new Error("Only " + bestList.length + " playable tracks matched. Try All, a broader genre, or another artist.");
+
+    const pool = Array.from(foundTracks.values());
+    if (pool.length < ROUND_COUNT) {
+      if (lastSearchError && pool.length === 0) throw lastSearchError;
+      if (artistInput) {
+        throw new Error("Couldn't find five playable tracks credited to that artist. Check the spelling or try another artist.");
+      }
+      throw new Error("Not enough playable tracks found for " + requestedGenre + ". Try another genre.");
     }
-    return shuffle(bestList);
+    return shuffle(pool);
   }
 
-  function formatNumber(value) {
+    function formatNumber(value) {
     return Math.max(0, Math.round(value)).toLocaleString("en-AU");
   }
 
