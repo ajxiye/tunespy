@@ -6,8 +6,10 @@
   <meta name="theme-color" content="#111315">
   <meta name="description" content="hear a fraction. name the track. a quick music guessing game.">
   <title>tunespy</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="script.js" defer></script>
+  <link rel="preconnect" href="https://itunes.apple.com">
+  <link rel="preconnect" href="https://audio-ssl.itunes.apple.com">
+  <link rel="stylesheet" href="style.css?v=2.1">
+  <script src="script.js?v=2.1" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -95,7 +97,7 @@
             <button class="primary-button start-button" id="start-run" type="button">
               <span>start a run</span><span class="button-arrow" aria-hidden="true">↗</span>
             </button>
-            <p class="setup-status" id="setup-status" role="status" aria-live="polite">five random tracks, one run</p>
+            <div class="setup-status-row"><p class="setup-status" id="setup-status" role="status" aria-live="polite">five random tracks, one run</p><button class="retry-button" id="retry-run" type="button" hidden>try again ↻</button></div>
           </div>
         </aside>
       </section>
@@ -152,13 +154,13 @@
 
             <div class="unlock-row">
               <div class="unlock-copy"><span>need another hint?</span><small>unlock a longer listen</small></div>
-              <div class="unlock-buttons" aria-label="Unlock more audio">
+              <div class="unlock-actions"><div class="unlock-buttons" aria-label="Unlock more audio">
                 <button class="unlock-button" type="button" data-unlock="0.1" aria-label="Unlock 0.10 seconds">0.1s</button>
                 <button class="unlock-button" type="button" data-unlock="0.5" aria-label="Unlock 0.50 seconds">0.5s</button>
                 <button class="unlock-button" type="button" data-unlock="1" aria-label="Unlock 1 second">1s</button>
                 <button class="unlock-button" type="button" data-unlock="3" aria-label="Unlock 3 seconds">3s</button>
                 <button class="unlock-button unlock-more" id="unlock-one-more" type="button" aria-label="Unlock one more second">+1s <span aria-hidden="true">↗</span></button>
-              </div>
+              </div><button class="skip-button" id="skip-track" type="button">reveal answer ↗</button></div>
             </div>
             <p class="unlock-note" id="unlock-note">Every extra second costs a few points. Save your ears and your score.</p>
           </div>
