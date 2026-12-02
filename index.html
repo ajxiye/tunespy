@@ -8,8 +8,8 @@
   <title>tunespy</title>
   <link rel="preconnect" href="https://itunes.apple.com">
   <link rel="preconnect" href="https://audio-ssl.itunes.apple.com">
-  <link rel="stylesheet" href="style.css?v=2.2">
-  <script src="script.js?v=2.3" defer></script>
+  <link rel="stylesheet" href="style.css?v=2.4">
+  <script src="script.js?v=2.4" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -74,11 +74,22 @@
           </fieldset>
 
           <div class="filter-group artist-filter">
-            <label for="artist-filter">Or focus on an artist <span>optional</span></label>
+            <label for="artist-filter">Artist filter <span>optional</span></label>
             <div class="artist-input-wrap">
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.8"></circle><path d="m13.2 13.2 4 4"></path></svg>
-              <input id="artist-filter" type="search" maxlength="80" placeholder="e.g. silverstein" autocomplete="off" aria-label="Filter songs by artist">
+              <input id="artist-filter" type="search" maxlength="80" placeholder="Search any artist, e.g. Silverstein" autocomplete="off" aria-label="Filter songs by artist"><span class="field-hint">Leave blank for a mix of artists and genres.</span>
             </div>
+          </div>
+
+          <div class="hits-toggle-row">
+            <div class="hits-toggle-copy">
+              <label for="hits-only">hits only</label>
+              <p>Use Apple's Australian Top 100 chart instead of the wider music catalogue.</p>
+            </div>
+            <label class="switch" aria-label="Use chart hits only">
+              <input id="hits-only" type="checkbox">
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
           </div>
 
           <fieldset class="filter-group difficulty-group">
