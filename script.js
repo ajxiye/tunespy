@@ -13,38 +13,9 @@
   const CACHE_AGE = 5 * 60 * 1000;
   const API_CALLS_PER_MINUTE = 18;
 
-  const GENRES = {
-    "All": { term: "", family: "all" },
-    "Pop": { term: "pop", family: "pop" },
-    "Hip-Hop": { term: "hip hop", family: "hiphop" },
-    "Rock": { term: "rock", family: "rock" },
-    "Alternative": { term: "alternative", family: "alternative" },
-    "Dance": { term: "dance", family: "dance" },
-    "R&B": { term: "r and b", family: "rnb" },
-    "Country": { term: "country", family: "country" },
-    "Post-Hardcore": { term: "post hardcore", family: "subgenre" },
-    "Metalcore": { term: "metalcore", family: "subgenre" },
-    "Pop Punk": { term: "pop punk", family: "subgenre" },
-    "Indie": { term: "indie", family: "indie" },
-    "Lo-Fi": { term: "lo fi", family: "subgenre" }
-  };
-
-
-  const ARTIST_POOLS = {
-    "All": ["Taylor Swift", "The Weeknd", "Billie Eilish", "Drake", "Sabrina Carpenter", "Olivia Rodrigo", "Dua Lipa", "Post Malone", "Kendrick Lamar", "Ed Sheeran", "Linkin Park", "Coldplay", "Green Day", "Paramore", "SZA", "Ariana Grande", "Harry Styles", "Hozier", "Doja Cat", "Benson Boone"],
-    "Pop": ["Taylor Swift", "Billie Eilish", "Sabrina Carpenter", "Olivia Rodrigo", "Dua Lipa", "Ariana Grande", "Harry Styles", "Chappell Roan", "Tate McRae", "The Weeknd", "Lorde", "Carly Rae Jepsen"],
-    "Hip-Hop": ["Drake", "Kendrick Lamar", "J. Cole", "Travis Scott", "Tyler the Creator", "Doja Cat", "Post Malone", "21 Savage", "Childish Gambino", "Mac Miller"],
-    "Rock": ["Foo Fighters", "Green Day", "Linkin Park", "Muse", "Radiohead", "Queens of the Stone Age", "The Killers", "Paramore", "Red Hot Chili Peppers", "The Smashing Pumpkins"],
-    "Alternative": ["Linkin Park", "Radiohead", "The Neighbourhood", "Twenty One Pilots", "Arctic Monkeys", "Imagine Dragons", "Tame Impala", "Gorillaz", "The Strokes", "Nothing But Thieves"],
-    "Dance": ["Calvin Harris", "The Chainsmokers", "David Guetta", "Avicii", "Disclosure", "Swedish House Mafia", "Marshmello", "Zedd", "Clean Bandit", "RÜFÜS DU SOL"],
-    "R&B": ["SZA", "Frank Ocean", "The Weeknd", "Brent Faiyaz", "Daniel Caesar", "Summer Walker", "Alicia Keys", "Usher", "Miguel", "H.E.R."],
-    "Country": ["Morgan Wallen", "Luke Combs", "Zach Bryan", "Chris Stapleton", "Kacey Musgraves", "Carrie Underwood", "Megan Moroney", "Lainey Wilson", "Luke Bryan", "Dierks Bentley"],
-    "Post-Hardcore": ["Pierce the Veil", "Sleeping with Sirens", "Silverstein", "Saosin", "A Skylit Drive", "Underoath", "Dance Gavin Dance", "Chiodos", "From First to Last", "The Used", "Emarosa", "Senses Fail"],
-    "Metalcore": ["Bring Me the Horizon", "Bullet for My Valentine", "Architects", "Killswitch Engage", "Bad Omens", "Spiritbox", "The Devil Wears Prada", "August Burns Red", "Motionless in White", "I Prevail"],
-    "Pop Punk": ["Blink-182", "Paramore", "Sum 41", "Neck Deep", "All Time Low", "New Found Glory", "State Champs", "Fall Out Boy", "The Story So Far", "Good Charlotte"],
-    "Indie": ["Tame Impala", "Arctic Monkeys", "The Strokes", "Glass Animals", "The 1975", "Cage the Elephant", "Mac DeMarco", "Vampire Weekend", "The Wombats", "Phoebe Bridgers"],
-    "Lo-Fi": ["Powfu", "Joji", "idealism", "Jinsang", "potsu", "Nymano", "eevee", "L'indécis", "Sleepy Fish", "beabadoobee"]
-  };
+  const GENRE_DIRECTORY_API = "https://api.github.com/repos/ajxiye/tunespy/contents/genres?ref=main";
+  const GENRE_DIRECTORY_RAW = "https://raw.githubusercontent.com/ajxiye/tunespy/main/genres/";
+  const FALLBACK_GENRE_INDEX = GENRE_DIRECTORY_RAW + "genres.json";
 
   const DIFFICULTIES = {
     easy: { hint: "Starts at the beginning. No tricks, just ears.", minStart: 0, maxStart: 0, maxUnlock: 30 },
@@ -55,7 +26,9 @@
   };
 
   const state = {
-    genre: "All",
+    genre: "all",
+    genreCatalog: [],
+    genreLoadPromise: null,
     difficulty: "easy",
     songs: [],
     backupSongs: [],
@@ -91,6 +64,8 @@
     skip: $("#skip-track"),
     setupStatus: $("#setup-status"),
     artist: $("#artist-filter"),
+    genreOptions: $("#genre-options"),
+    genreSummary: $("#genre-summary"),
     hitsOnly: $("#hits-only"),
     difficultyHint: $("#difficulty-hint"),
     audio: $("#preview-audio"),
@@ -316,23 +291,6 @@
     return songs;
   }
 
-  function genreMatches(song, genreName) {
-    const config = GENRES[genreName];
-    if (!config || config.family === "all" || config.family === "subgenre") return true;
-    const genre = normalize(song.primaryGenreName);
-    const groups = {
-      pop: ["pop"],
-      hiphop: ["hip hop", "hiphop", "rap"],
-      rock: ["rock"],
-      alternative: ["alternative"],
-      dance: ["dance", "electronic"],
-      rnb: ["r and b", "rhythm and blues", "rnb"],
-      country: ["country"],
-      indie: ["indie", "alternative"]
-    };
-    return (groups[config.family] || []).some((word) => genre.includes(word));
-  }
-
   function shuffle(items) {
     const copy = items.slice();
     for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -357,56 +315,201 @@
     return filterSongs(payload && payload.results);
   }
 
+  function titleFromGenreFile(filename) {
+    const base = filename.replace(/\\.txt$/i, "").replace(/[_]+/g, "-").trim();
+    const key = normalize(base);
+    if (key === "r and b") return "R&B";
+    return base.split("-").filter(Boolean).map((part) =>
+      part.charAt(0).toUpperCase() + part.slice(1)
+    ).join("-");
+  }
+
+  function parseArtistText(text) {
+    return uniqueArtists(String(text || "")
+      .replace(/^\\uFEFF/, "")
+      .split(/\\r?\\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith("#") && !line.startsWith("//")));
+  }
+
+  async function fetchTextWithTimeout(url, timeoutMs) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs || 7000);
+    try {
+      const response = await fetch(url, { mode: "cors", cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error("Could not load " + url);
+      return await response.text();
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+
+  async function readGenreFile(filename, downloadUrl) {
+    if (!/^[a-z0-9._&() -]+\\.txt$/i.test(filename) || /^readme\\.txt$/i.test(filename)) return null;
+    const safeName = filename.split("/").pop();
+    const url = downloadUrl || (GENRE_DIRECTORY_RAW + encodeURIComponent(safeName));
+    const text = await fetchTextWithTimeout(url, 7000);
+    const artists = parseArtistText(text);
+    if (!artists.length) return null;
+    return {
+      id: safeName.replace(/\\.txt$/i, "").toLowerCase(),
+      filename: safeName,
+      name: titleFromGenreFile(safeName),
+      artists
+    };
+  }
+
+  async function loadGenreCatalog() {
+    el.genreSummary.textContent = "Loading artist lists from the genres folder...";
+    let files = [];
+    let directoryError = null;
+
+    try {
+      const listing = await fetchWithTimeout(GENRE_DIRECTORY_API);
+      if (!Array.isArray(listing)) throw new Error("GitHub returned an unexpected folder listing.");
+      files = listing
+        .filter((item) => item && item.type === "file" && /\\.txt$/i.test(item.name || "") && !/^readme\\.txt$/i.test(item.name))
+        .map((item) => ({ name: item.name, url: item.download_url }));
+    } catch (error) {
+      directoryError = error;
+      try {
+        const index = await fetchWithTimeout(FALLBACK_GENRE_INDEX);
+        files = (Array.isArray(index.files) ? index.files : [])
+          .map((name) => ({ name: String(name), url: null }));
+      } catch (fallbackError) {
+        throw new Error("Couldn't load the genres folder. Check the repository connection and reload.");
+      }
+    }
+
+    const loaded = await Promise.all(files.map(async (file) => {
+      try { return await readGenreFile(file.name, file.url); }
+      catch (error) { console.warn("Skipped genre file " + file.name, error); return null; }
+    }));
+    state.genreCatalog = loaded.filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+
+    renderGenreButtons();
+    updateSelectionDisplay();
+
+    const totalArtists = uniqueArtists(state.genreCatalog.flatMap((genre) => genre.artists)).length;
+    el.genreSummary.textContent = state.genreCatalog.length
+      ? state.genreCatalog.length + " genre lists · " + totalArtists + " unique artists · edit the files to change your music pool"
+      : "No artist lists found. Add a .txt file inside genres/.";
+    if (directoryError) {
+      console.warn("Using genres.json fallback because the GitHub folder listing was unavailable.", directoryError);
+    }
+  }
+
+  function renderGenreButtons() {
+    el.genreOptions.replaceChildren();
+    const allButton = document.createElement("button");
+    allButton.type = "button";
+    allButton.className = "genre-chip";
+    allButton.dataset.genre = "all";
+    allButton.setAttribute("aria-pressed", "false");
+    allButton.textContent = "All";
+    allButton.title = "Combine artists from every genre file";
+    el.genreOptions.appendChild(allButton);
+
+    state.genreCatalog.forEach((genre) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "genre-chip";
+      button.dataset.genre = genre.id;
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", genre.name + ", " + genre.artists.length + " artists");
+      button.title = genre.artists.length + " artists in " + genre.filename;
+      const name = document.createElement("span");
+      name.textContent = genre.name;
+      const count = document.createElement("span");
+      count.className = "genre-count";
+      count.textContent = String(genre.artists.length);
+      button.append(name, count);
+      el.genreOptions.appendChild(button);
+    });
+  }
+
+    function uniqueArtists(items) {
+    const seen = new Set();
+    const result = [];
+    items.forEach((artist) => {
+      const clean = String(artist || "").trim();
+      const key = normalize(clean);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      result.push(clean);
+    });
+    return result;
+  }
+
+  function getSelectedGenreArtists() {
+    if (state.genre === "all") {
+      return uniqueArtists(state.genreCatalog.flatMap((genre) => genre.artists));
+    }
+    const selected = state.genreCatalog.find((genre) => genre.id === state.genre);
+    return selected ? selected.artists.slice() : [];
+  }
+
+  function artistCreditMatches(credit, artist) {
+    return normalize(credit) === normalize(artist);
+  }
+
   async function getRunSongs() {
-    const artistInput = el.artist.value.trim();
-    const artistNeedle = normalize(artistInput);
-    const requestedGenre = state.genre;
-    const config = GENRES[requestedGenre] || GENRES.All;
-    const foundTracks = new Map();
+    const typedArtist = el.artist.value.trim();
+    const artistPool = typedArtist ? [typedArtist] : getSelectedGenreArtists();
+    if (!artistPool.length) {
+      throw new Error("This genre has no artists yet. Add artists to its .txt file in the genres folder.");
+    }
 
     if (el.hitsOnly && el.hitsOnly.checked) {
       el.setupStatus.textContent = "checking the australian top 100...";
       const chartTracks = await getChartSongs();
-      const filtered = chartTracks.filter((song) => {
-        const artistMatches = !artistNeedle || normalize(song.artistName).includes(artistNeedle);
-        const genreMatchesSelection = requestedGenre === "All" ||
-          config.family === "subgenre" || genreMatches(song, requestedGenre);
-        return artistMatches && genreMatchesSelection;
-      });
+      const selectedNames = new Set(artistPool.map(normalize));
+      const filtered = chartTracks.filter((song) => selectedNames.has(normalize(song.artistName)));
       if (filtered.length < ROUND_COUNT) {
-        throw new Error("Only " + filtered.length + " playable chart tracks match those filters. Try another genre or turn off Hits only.");
+        throw new Error("Fewer than five playable chart tracks matched this artist list. Turn off Hits only or choose another genre.");
       }
       return shuffle(filtered);
     }
 
-    const terms = artistInput
-      ? [artistInput]
-      : requestedGenre === "All"
-        ? ["pop", "rock", "hip hop", "alternative", "dance", "country", "r&b"]
-        : [config.term, requestedGenre === "Post-Hardcore" ? "post hardcore" : config.term];
+    // The .txt files are the source of truth. Search each artist name, never
+    // a vague genre phrase, so compilation artists and random covers cannot
+    // leak into the result pool.
+    const searchTargets = typedArtist
+      ? [typedArtist]
+      : shuffle(artistPool).slice(0, Math.min(10, artistPool.length));
+    const foundTracks = new Map();
+    const failedArtists = [];
 
-    for (const term of [...new Set(terms.filter(Boolean))]) {
-      el.setupStatus.textContent = artistInput
-        ? "finding songs by " + artistInput + "..."
-        : requestedGenre === "All"
-          ? "building a mixed music pool..."
-          : "finding " + requestedGenre + " tracks...";
-      const results = await searchITunes(term, 100);
-      for (const song of results) {
-        if (artistNeedle && !normalize(song.artistName).includes(artistNeedle)) continue;
-        if (!artistNeedle && requestedGenre !== "All" &&
-            config.family !== "subgenre" && !genreMatches(song, requestedGenre)) continue;
-        const key = song.trackId ? "id:" + song.trackId :
-          normalize(song.trackName) + "|" + normalize(song.artistName);
-        if (!foundTracks.has(key)) foundTracks.set(key, song);
+    for (let index = 0; index < searchTargets.length; index += 1) {
+      const artist = searchTargets[index];
+      el.setupStatus.textContent = "searching artists " + (index + 1) + " of " + searchTargets.length + "...";
+      try {
+        const results = await searchITunes(artist, 100);
+        for (const song of results) {
+          if (!artistCreditMatches(song.artistName, artist)) continue;
+          const key = song.trackId ? "id:" + song.trackId :
+            normalize(song.trackName) + "|" + normalize(song.artistName);
+          if (!foundTracks.has(key)) foundTracks.set(key, song);
+        }
+      } catch (error) {
+        if (error && error.name === "AbortError") throw error;
+        failedArtists.push(artist);
       }
+
+      // Search several artists for variety, but avoid needless requests once
+      // there is a healthy pool to shuffle from.
+      if (index >= 4 && foundTracks.size >= 35) break;
     }
 
     const pool = Array.from(foundTracks.values());
     if (pool.length < ROUND_COUNT) {
-      throw new Error(artistInput
-        ? "Couldn't find five playable tracks by that artist. Try a different spelling or remove the artist filter."
-        : "Not enough playable tracks found. Try another genre or enable Hits only.");
+      if (typedArtist) {
+        throw new Error("Couldn't find five playable previews credited to " + typedArtist + ". Check the spelling or try another artist.");
+      }
+      if (failedArtists.length === searchTargets.length) {
+        throw new Error("Artist searches failed. Check your connection and try again.");
+      }
+      throw new Error("Only " + pool.length + " playable previews were found. Add more artists to this genre file or try another genre.");
     }
     return shuffle(pool);
   }
@@ -619,6 +722,8 @@
     el.setupStatus.textContent = "connecting to the music catalogue...";
     el.setupStatus.classList.remove("is-error");
     try {
+      if (state.genreLoadPromise) await state.genreLoadPromise;
+      if (!state.genreCatalog.length) throw new Error("No genre files loaded. Check the genres folder in GitHub.");
       const found = await getRunSongs();
       state.songs = found.slice(0, ROUND_COUNT);
       state.backupSongs = found.slice(ROUND_COUNT);
@@ -936,7 +1041,7 @@
     el.difficultyHint.textContent = DIFFICULTIES[state.difficulty].hint;
   }
 
-  function buildWaveform() {
+    function buildWaveform() {
     const heights = [7, 11, 16, 9, 20, 13, 8, 17, 22, 12, 7, 15, 19, 10, 22, 14, 8, 18, 12, 20, 9, 15, 22, 11, 7, 17, 13, 20, 9, 15, 22, 11, 18, 8, 14, 20, 10, 16, 7, 13, 19, 11, 16, 8];
     const waveform = $("#waveform");
     heights.forEach((height) => {
@@ -947,11 +1052,17 @@
   }
 
   function bindEvents() {
-    $$("[data-genre]").forEach((button) => {
-      button.addEventListener("click", () => {
-        state.genre = button.dataset.genre;
-        updateSelectionDisplay();
-      });
+    el.genreOptions.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-genre]");
+      if (!button) return;
+      state.genre = button.dataset.genre;
+      updateSelectionDisplay();
+      const selected = state.genreCatalog.find((genre) => genre.id === state.genre);
+      el.genreSummary.textContent = state.genre === "all"
+        ? "A mix of artists from every genre file."
+        : selected
+          ? selected.artists.length + " artists loaded from " + selected.filename + "."
+          : "No artists loaded for this genre yet.";
     });
 
     $$("[data-difficulty]").forEach((button) => {
@@ -1030,6 +1141,14 @@
   }
 
   buildWaveform();
-  updateSelectionDisplay();
   bindEvents();
+  state.genreLoadPromise = loadGenreCatalog().catch((error) => {
+    console.error("tunespy genre loader failed:", error);
+    el.genreOptions.replaceChildren();
+    const notice = document.createElement("span");
+    notice.className = "genre-loading";
+    notice.textContent = "Couldn't load genre files. Try reloading the page.";
+    el.genreOptions.appendChild(notice);
+    el.genreSummary.textContent = error.message;
+  });
 })();
