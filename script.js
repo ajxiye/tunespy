@@ -41,6 +41,8 @@
     genre: "All",
     difficulty: "easy",
     songs: [],
+    backupSongs: [],
+    starting: false,
     roundIndex: 0,
     totalScore: 0,
     correctCount: 0,
@@ -68,6 +70,8 @@
     game: $("#game-view"),
     finish: $("#finish-view"),
     start: $("#start-run"),
+    retry: $("#retry-run"),
+    skip: $("#skip-track"),
     setupStatus: $("#setup-status"),
     artist: $("#artist-filter"),
     difficultyHint: $("#difficulty-hint"),
@@ -177,6 +181,7 @@
   }
 
   async function waitForApiSlot(signal) {
+    const startedAt = Date.now();
     while (true) {
       if (signal && signal.aborted) throw new DOMException("Search cancelled", "AbortError");
       const now = Date.now();
@@ -185,9 +190,10 @@
         state.apiCalls.push(now);
         return;
       }
-      const waitMs = Math.max(250, 60000 - (now - state.apiCalls[0]) + 40);
-      if (!signal) el.setupStatus.textContent = "the music catalogue is busy. retrying shortly...";
-      await delay(waitMs, signal);
+      if (now - startedAt > 10000) {
+        throw new Error("Too many searches in a short time. Wait a moment, then try again.");
+      }
+      await delay(500, signal);
     }
   }
 
@@ -231,45 +237,62 @@
       const timeoutId = window.setTimeout(() => {
         cleanup();
         reject(new Error("The music catalogue took too long to respond."));
-      }, 12000);
+      }, 6500);
       if (signal) signal.addEventListener("abort", onAbort, { once: true });
       document.head.appendChild(script);
     });
   }
 
+  async function fetchWithTimeout(url, signal) {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId = window.setTimeout(() => { timedOut = true; controller.abort(); }, 6500);
+    const onAbort = () => controller.abort();
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      const response = await fetch(url, {
+        method: "GET", mode: "cors", credentials: "omit", cache: "no-store",
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error("Catalogue request failed (" + response.status + ").");
+      return await response.json();
+    } catch (error) {
+      if (signal && signal.aborted) throw new DOMException("Search cancelled", "AbortError");
+      if (timedOut) throw new Error("The catalogue request timed out.");
+      throw error;
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (signal) signal.removeEventListener("abort", onAbort);
+    }
+  }
+
   async function searchITunes(term, limit, signal) {
     const query = String(term || "").trim();
     if (!query) return [];
-    const cacheKey = normalize(query) + "|" + limit;
+    const cacheKey = normalize(query) + "|" + limit + "|" + COUNTRY;
     const cached = state.cache.get(cacheKey);
     if (cached && Date.now() - cached.savedAt < CACHE_AGE) return cached.songs;
-
     await waitForApiSlot(signal);
     const params = new URLSearchParams({
-      term: query,
-      media: "music",
-      entity: "song",
-      limit: String(limit),
-      country: COUNTRY,
-      explicit: "No"
+      term: query, media: "music", entity: "song", limit: String(limit),
+      country: COUNTRY, explicit: "No"
     });
     const requestUrl = API_URL + "?" + params.toString();
     let payload;
-
+    let firstError;
     try {
-      const response = await fetch(requestUrl, {
-        method: "GET",
-        mode: "cors",
-        credentials: "omit",
-        signal
-      });
-      if (!response.ok) throw new Error("Catalogue request failed (" + response.status + ").");
-      payload = await response.json();
+      payload = await jsonpRequest(requestUrl, signal);
     } catch (error) {
       if (signal && signal.aborted) throw error;
-      payload = await jsonpRequest(requestUrl, signal);
+      firstError = error;
+      try {
+        payload = await fetchWithTimeout(requestUrl, signal);
+      } catch (fallbackError) {
+        if (signal && signal.aborted) throw fallbackError;
+        throw new Error("Music search failed. Check your connection and try again. " +
+          (fallbackError.message || firstError.message || ""));
+      }
     }
-
     const songs = filterSongs(payload && payload.results);
     state.cache.set(cacheKey, { songs, savedAt: Date.now() });
     return songs;
@@ -305,25 +328,36 @@
     const config = GENRES[state.genre] || GENRES.All;
     const artist = el.artist.value.trim();
     const terms = [];
+    if (artist && state.genre !== "All") terms.push(artist + " " + config.term);
     if (artist) terms.push(artist);
     if (state.genre !== "All") terms.push(config.term);
-    if (!terms.length) terms.push(config.term);
-
-    let songs = await searchITunes(terms.join(" "), 200);
-    if (artist) {
-      const artistNeedle = normalize(artist);
-      songs = songs.filter((song) => normalize(song.artistName).includes(artistNeedle));
+    if (!terms.length) terms.push(config.term, "top hits");
+    const combined = new Map();
+    let bestList = [];
+    for (const term of [...new Set(terms)]) {
+      el.setupStatus.textContent = "searching for " + term + "...";
+      const found = await searchITunes(term, 100);
+      for (const song of found) {
+        const key = song.trackId ? "id:" + song.trackId : normalize(song.trackName) + "|" + normalize(song.artistName);
+        if (!combined.has(key)) combined.set(key, song);
+      }
+      let candidates = Array.from(combined.values());
+      if (artist) {
+        const needle = normalize(artist);
+        const matches = candidates.filter((song) => normalize(song.artistName).includes(needle));
+        if (matches.length) candidates = matches;
+      }
+      if (state.genre !== "All" && config.family !== "subgenre") {
+        const matches = candidates.filter((song) => genreMatches(song, state.genre));
+        if (matches.length >= ROUND_COUNT) candidates = matches;
+      }
+      if (candidates.length > bestList.length) bestList = candidates;
+      if (bestList.length >= 12) break;
     }
-
-    if (state.genre !== "All") {
-      const matches = songs.filter((song) => genreMatches(song, state.genre));
-      if (matches.length >= ROUND_COUNT || config.family !== "subgenre") songs = matches;
+    if (bestList.length < ROUND_COUNT) {
+      throw new Error("Only " + bestList.length + " playable tracks matched. Try All, a broader genre, or another artist.");
     }
-
-    if (songs.length < ROUND_COUNT) {
-      throw new Error("Only " + songs.length + " playable tracks matched. Try a broader genre or a different artist.");
-    }
-    return shuffle(songs).slice(0, ROUND_COUNT);
+    return shuffle(bestList);
   }
 
   function formatNumber(value) {
@@ -367,6 +401,7 @@
     });
     el.unlockMore.disabled = state.round.answered ||
       state.round.unlockedSeconds >= state.round.maxUnlock - 0.001;
+    if (el.skip) el.skip.disabled = state.round.answered;
   }
 
   function updateProgressBar() {
@@ -525,12 +560,17 @@
   }
 
   async function startRun() {
+    if (state.starting) return;
+    state.starting = true;
     el.start.disabled = true;
+    if (el.retry) el.retry.hidden = true;
     el.start.querySelector("span").textContent = "finding five tracks...";
-    el.setupStatus.textContent = "searching the iTunes music catalogue";
-
+    el.setupStatus.textContent = "connecting to the music catalogue...";
+    el.setupStatus.classList.remove("is-error");
     try {
-      state.songs = await getRunSongs();
+      const found = await getRunSongs();
+      state.songs = found.slice(0, ROUND_COUNT);
+      state.backupSongs = found.slice(ROUND_COUNT);
       state.roundIndex = 0;
       state.totalScore = 0;
       state.correctCount = 0;
@@ -542,10 +582,12 @@
       el.difficultyDisplay.textContent = state.difficulty;
       await loadRound(0);
     } catch (error) {
-      el.setupStatus.textContent = error && error.message
-        ? error.message
-        : "could not load songs. try again.";
+      el.setupStatus.textContent = error && error.message ? error.message : "Music search failed. Check your connection and try again.";
+      el.setupStatus.classList.add("is-error");
+      if (el.retry) el.retry.hidden = false;
+      console.error("tunespy start failed:", error);
     } finally {
+      state.starting = false;
       el.start.disabled = false;
       el.start.querySelector("span").textContent = "start a run";
     }
@@ -555,16 +597,11 @@
     stopPlayback(true);
     state.roundIndex = index;
     const song = state.songs[index];
+    if (!song) { finishRun(); return; }
     state.round = {
-      song,
-      startOffset: 0,
-      unlockedSeconds: 0.1,
-      maxUnlock: 30,
-      score: ROUND_MAX_SCORE,
-      wrongGuesses: [],
-      answered: false
+      song, startOffset: 0, unlockedSeconds: 0.1, maxUnlock: 30,
+      score: ROUND_MAX_SCORE, wrongGuesses: [], answered: false
     };
-
     el.roundNumber.textContent = "round " + (index + 1);
     el.roundProgress.querySelectorAll("span").forEach((bar, barIndex) => {
       bar.classList.toggle("is-done", barIndex < index);
@@ -579,44 +616,48 @@
     el.result.hidden = true;
     el.wrongWrap.hidden = true;
     el.wrong.replaceChildren();
+    if (el.skip) el.skip.disabled = false;
     el.unlockNote.textContent = state.difficulty === "brutal"
       ? "Brutal mode caps the unlocked audio at 5 seconds. Every unlock costs points."
       : "Every extra second costs a few points. Save your ears and your score.";
     setFeedback("loading the preview...", "normal");
     setSuggestionsVisible(false);
     el.guessInput.setAttribute("aria-activedescendant", "");
-
     el.audio.pause();
+    el.audio.removeAttribute("src");
+    el.audio.load();
     el.audio.src = song.previewUrl;
     el.audio.preload = "auto";
     el.play.disabled = true;
     el.play.classList.remove("is-playing");
     el.play.setAttribute("aria-label", "Play unlocked audio slice");
-
     const loaded = await waitForMetadata(el.audio);
+    if (!loaded) {
+      if (state.backupSongs && state.backupSongs.length) {
+        state.songs[index] = state.backupSongs.shift();
+        await loadRound(index);
+        return;
+      }
+      setFeedback("This preview could not load. Reveal the answer and continue.", "wrong");
+      el.play.disabled = true;
+      revealAnswer(false, true);
+      return;
+    }
     const actualDuration = Number.isFinite(el.audio.duration) && el.audio.duration > 0
-      ? Math.min(PREVIEW_SECONDS, el.audio.duration)
-      : PREVIEW_SECONDS;
-
+      ? Math.min(PREVIEW_SECONDS, el.audio.duration) : PREVIEW_SECONDS;
     const startOffset = chooseStartOffset(actualDuration);
     const settings = DIFFICULTIES[state.difficulty];
     const available = Math.max(0.1, actualDuration - startOffset);
     state.round.startOffset = startOffset;
     state.round.maxUnlock = Math.max(0.1, Math.min(settings.maxUnlock, available));
     state.round.unlockedSeconds = Math.min(0.1, state.round.maxUnlock);
-
+    try { el.audio.currentTime = startOffset; } catch { /* browser completes the seek on play */ }
     updateRoundScore();
     updateProgressBar();
     updateTotalScore();
-
-    if (loaded) {
-      setFeedback("start with what you heard. you can do this.", "normal");
-      el.play.disabled = false;
-      el.guessInput.focus({ preventScroll: true });
-    } else {
-      setFeedback("this preview did not load. the answer is revealed so you can move on.", "wrong");
-      revealAnswer(false, true);
-    }
+    setFeedback("start with what you heard. you can do this.", "normal");
+    el.play.disabled = false;
+    el.guessInput.focus({ preventScroll: true });
   }
 
   function stopPlayback(resetToStart) {
@@ -825,6 +866,8 @@
     el.audio.removeAttribute("src");
     el.audio.load();
     el.setupStatus.textContent = "five random tracks, one run";
+    el.setupStatus.classList.remove("is-error");
+    if (el.retry) el.retry.hidden = true;
     el.start.focus({ preventScroll: true });
   }
 
@@ -868,6 +911,8 @@
     });
 
     el.start.addEventListener("click", startRun);
+    if (el.retry) el.retry.addEventListener("click", startRun);
+    if (el.skip) el.skip.addEventListener("click", () => revealAnswer(false, false));
     $("#back-home").addEventListener("click", goHome);
     $("#home-link").addEventListener("click", (event) => {
       event.preventDefault();
