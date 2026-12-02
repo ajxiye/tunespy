@@ -8,8 +8,8 @@
   <title>tunespy</title>
   <link rel="preconnect" href="https://itunes.apple.com">
   <link rel="preconnect" href="https://audio-ssl.itunes.apple.com">
-  <link rel="stylesheet" href="style.css?v=3.0">
-  <script src="script.js?v=3.0" defer></script>
+  <link rel="stylesheet" href="style.css?v=3.1">
+  <script src="script.js?v=3.1" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -29,14 +29,14 @@
           <p class="intro-copy">Five songs. A tiny first listen. Unlock a little more when you need it, then trust your ears.</p>
 
           <div class="home-art" aria-hidden="true">
-            <div class="record-shadow"></div>
-            <div class="record">
-              <div class="record-grooves"></div>
-              <div class="record-label"><span class="record-dot"></span></div>
+            <div class="home-note">
+              <div class="home-note-top"><span>tunespy / listening room</span><span>no. 001</span></div>
+              <div class="home-note-rule"></div>
+              <span class="home-note-overline">the whole point is the first second</span>
+              <strong>00.1<span>s</span></strong>
+              <p>recognise the song<br>before the song recognises you.</p>
+              <div class="home-note-bottom"><span>PLAY / LISTEN / GUESS</span><span>AU · 2026</span></div>
             </div>
-            <div class="art-note note-one">♪</div>
-            <div class="art-note note-two">♫</div>
-            <div class="art-caption"><span class="caption-dot"></span> five rounds, one good playlist</div>
           </div>
 
           <div class="home-footnote">
@@ -51,7 +51,7 @@
               <p class="section-kicker">make it yours</p>
               <h2 id="setup-title">set up your run</h2>
             </div>
-            <span class="round-count">5 <span>rounds</span></span>
+            <span class="round-count"><strong id="home-round-count">5</strong> <span>rounds</span></span>
           </div>
 
           <fieldset class="filter-group">
@@ -185,7 +185,7 @@
                 <button class="unlock-button unlock-more" id="unlock-one-more" type="button" aria-label="Unlock one more second">+1s <span aria-hidden="true">↗</span></button>
               </div><button class="skip-button" id="skip-track" type="button">reveal answer ↗</button></div>
             </div>
-            <p class="unlock-note" id="unlock-note">Every extra second costs a few points. Save your ears and your score.</p>
+            <p class="unlock-note" id="unlock-note">Every extra second costs a few points. Save your ears and your score.</p><p class="keyboard-note">SPACE play / pause <span>·</span> 1–4 unlock audio</p>
           </div>
 
           <div class="guess-area">
