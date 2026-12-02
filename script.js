@@ -14,7 +14,7 @@
   const API_CALLS_PER_MINUTE = 18;
 
   const GENRES = {
-    "All": { term: "top hits", family: "all" },
+    "All": { term: "", family: "all" },
     "Pop": { term: "pop", family: "pop" },
     "Hip-Hop": { term: "hip hop", family: "hiphop" },
     "Rock": { term: "rock", family: "rock" },
