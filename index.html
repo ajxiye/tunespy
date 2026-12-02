@@ -8,8 +8,8 @@
   <title>tunespy</title>
   <link rel="preconnect" href="https://itunes.apple.com">
   <link rel="preconnect" href="https://audio-ssl.itunes.apple.com">
-  <link rel="stylesheet" href="style.css?v=2.4">
-  <script src="script.js?v=2.4" defer></script>
+  <link rel="stylesheet" href="style.css?v=2.5">
+  <script src="script.js?v=2.5" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -56,21 +56,11 @@
 
           <fieldset class="filter-group">
             <legend>Pick a genre</legend>
-            <div class="genre-grid" id="genre-options">
-              <button class="genre-chip is-selected" type="button" data-genre="All" aria-pressed="true">All</button>
-              <button class="genre-chip" type="button" data-genre="Pop" aria-pressed="false">Pop</button>
-              <button class="genre-chip" type="button" data-genre="Hip-Hop" aria-pressed="false">Hip-Hop</button>
-              <button class="genre-chip" type="button" data-genre="Rock" aria-pressed="false">Rock</button>
-              <button class="genre-chip" type="button" data-genre="Alternative" aria-pressed="false">Alternative</button>
-              <button class="genre-chip" type="button" data-genre="Dance" aria-pressed="false">Dance</button>
-              <button class="genre-chip" type="button" data-genre="R&amp;B" aria-pressed="false">R&amp;B</button>
-              <button class="genre-chip" type="button" data-genre="Country" aria-pressed="false">Country</button>
-              <button class="genre-chip genre-chip-sub" type="button" data-genre="Post-Hardcore" aria-pressed="false">Post-Hardcore</button>
-              <button class="genre-chip genre-chip-sub" type="button" data-genre="Metalcore" aria-pressed="false">Metalcore</button>
-              <button class="genre-chip genre-chip-sub" type="button" data-genre="Pop Punk" aria-pressed="false">Pop Punk</button>
-              <button class="genre-chip genre-chip-sub" type="button" data-genre="Indie" aria-pressed="false">Indie</button>
-              <button class="genre-chip genre-chip-sub" type="button" data-genre="Lo-Fi" aria-pressed="false">Lo-Fi</button>
+            <div class="genre-grid" id="genre-options" aria-label="Available genres">
+              <span class="genre-loading">Loading genre files...</span>
             </div>
+            <p class="genre-summary" id="genre-summary">Each .txt file in the genres folder becomes a genre.</p>
+            <a class="genre-folder-link" href="https://github.com/ajxiye/tunespy/tree/main/genres" target="_blank" rel="noopener noreferrer">manage artist lists <span aria-hidden="true">↗</span></a>
           </fieldset>
 
           <div class="filter-group artist-filter">
