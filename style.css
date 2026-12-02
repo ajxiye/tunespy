@@ -495,3 +495,35 @@ h1 { font-weight:760; letter-spacing:-.065em; }
  .finish-stats { gap:17px; }
  .personal-best-row { margin-bottom:14px; }
 }
+
+
+/* less decoration, more music-zine */
+.home-art { height:auto; max-width:430px; margin:38px 0 21px; overflow:visible; transform:none; }
+.home-note { padding:16px 0 13px; border-top:1px solid #46504a; border-bottom:1px solid #46504a; color:#9da8a1; }
+.home-note-top,.home-note-bottom { display:flex; justify-content:space-between; gap:12px; color:#78847c; font-size:9px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.home-note-rule { height:1px; margin:13px 0 20px; background:#303936; }
+.home-note-overline { display:block; margin-bottom:3px; color:var(--mint); font-size:9px; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
+.home-note strong { display:block; color:#edf2ee; font-size:clamp(63px,8vw,92px); line-height:.95; font-weight:750; letter-spacing:-.09em; font-variant-numeric:tabular-nums; }
+.home-note strong span { color:var(--mint); font-size:.42em; letter-spacing:-.03em; }
+.home-note p { margin:10px 0 23px; color:#a5aea8; font-size:12px; line-height:1.65; }
+.home-note-bottom { padding-top:10px; border-top:1px solid #303936; font-size:8px; }
+.record-art { display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; padding:12px; border-radius:5px; background:#222a26; border:1px solid #3b4840; }
+.deck-cover-small { display:block; color:var(--mint); font-size:32px; line-height:1; font-weight:850; letter-spacing:-.12em; }
+.deck-cover-number { color:#91a096; font-size:7px; letter-spacing:.1em; }
+.record-art-disc,.record-art-center { display:none; }
+.keyboard-note { margin:7px 0 0; color:#707c74; text-align:right; font-size:8px; letter-spacing:.04em; }
+.keyboard-note span { padding:0 4px; color:#a0aaa3; }
+.setup-card-top { margin-bottom:20px; }
+.setup-card { padding:28px 29px 23px; }
+.filter-group { margin-bottom:19px; }
+.genre-summary { color:#8d9891; }
+.site-footer { border-color:#292e2d; }
+.finish-card { padding:34px 34px 30px; }
+.final-score { background:#151918; border-color:#2f3934; }
+@media(max-width:720px) {
+ .home-art { max-width:100%; margin:25px 0 14px; }
+ .home-note strong { font-size:74px; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .result-panel { animation:none; }
+}
