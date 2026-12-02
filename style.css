@@ -366,3 +366,28 @@ h1 span { color: var(--mint); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* v2.1 reliability and polish */
+.setup-status-row { min-height: 25px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.setup-status-row .setup-status { margin: 9px 0 0; }
+.setup-status.is-error { color: #f0a0a0; max-width: 330px; line-height: 1.45; }
+.retry-button { margin-top: 7px; padding: 4px 9px; border: 1px solid rgba(74,222,128,.34); border-radius: 7px; background: var(--mint-wash); color: var(--mint); font-size: 9px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.retry-button:hover { background: rgba(74,222,128,.18); }
+.unlock-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.skip-button { min-height: 30px; padding: 5px 10px; border: 1px solid #41484f; border-radius: 7px; background: transparent; color: #aab3ad; font-size: 9px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.skip-button:hover:not(:disabled) { border-color: rgba(74,222,128,.45); color: var(--mint); }
+.skip-button:disabled { opacity: .35; cursor: not-allowed; }
+.start-button:disabled { cursor: progress; opacity: .78; }
+.start-button:disabled .button-arrow { animation: tunespy-turn 1s linear infinite; }
+@keyframes tunespy-turn { to { transform: rotate(360deg); } }
+.suggestion-empty { line-height: 1.5; }
+.game-card { box-shadow: 0 26px 65px rgba(0,0,0,.22); }
+.player-deck { background: linear-gradient(145deg, #181c20 0%, #14171a 72%); }
+.result-panel { animation: tunespy-reveal .24s ease-out both; }
+@keyframes tunespy-reveal { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 520px) {
+  .setup-status-row { align-items: flex-start; flex-direction: column; gap: 0; }
+  .retry-button { margin-top: 5px; }
+  .unlock-actions { width: 100%; justify-content: flex-start; }
+  .skip-button { margin-left: auto; }
+}
