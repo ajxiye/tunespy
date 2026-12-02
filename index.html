@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111315">
+  <meta name="description" content="hear a fraction. name the track. a quick music guessing game.">
+  <title>tunespy</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <a class="brand" href="#home" aria-label="tunespy home" id="home-link">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span>tunespy</span>
+      </a>
+      <div class="header-note"><span class="status-dot" aria-hidden="true"></span> a little music break</div>
+    </header>
+
+    <main>
+      <section class="home-view" id="home-view" aria-labelledby="home-title">
+        <div class="home-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> the 0.1 second challenge</div>
+          <h1 id="home-title">hear a fraction.<br><span>name the track.</span></h1>
+          <p class="intro-copy">Five songs. A tiny first listen. Unlock a little more when you need it, then trust your ears.</p>
+
+          <div class="home-art" aria-hidden="true">
+            <div class="record-shadow"></div>
+            <div class="record">
+              <div class="record-grooves"></div>
+              <div class="record-label"><span class="record-dot"></span></div>
+            </div>
+            <div class="art-note note-one">♪</div>
+            <div class="art-note note-two">♫</div>
+            <div class="art-caption"><span class="caption-dot"></span> five rounds, one good playlist</div>
+          </div>
+
+          <div class="home-footnote">
+            <span class="tiny-icon" aria-hidden="true">↗</span>
+            <span>Fresh picks from the iTunes music catalogue.</span>
+          </div>
+        </div>
+
+        <aside class="setup-card" aria-labelledby="setup-title">
+          <div class="setup-card-top">
+            <div>
+              <p class="section-kicker">make it yours</p>
+              <h2 id="setup-title">set up your run</h2>
+            </div>
+            <span class="round-count">5 <span>rounds</span></span>
+          </div>
+
+          <fieldset class="filter-group">
+            <legend>Pick a genre</legend>
+            <div class="genre-grid" id="genre-options">
+              <button class="genre-chip is-selected" type="button" data-genre="All" aria-pressed="true">All</button>
+              <button class="genre-chip" type="button" data-genre="Pop" aria-pressed="false">Pop</button>
+              <button class="genre-chip" type="button" data-genre="Hip-Hop" aria-pressed="false">Hip-Hop</button>
+              <button class="genre-chip" type="button" data-genre="Rock" aria-pressed="false">Rock</button>
+              <button class="genre-chip" type="button" data-genre="Alternative" aria-pressed="false">Alternative</button>
+              <button class="genre-chip" type="button" data-genre="Dance" aria-pressed="false">Dance</button>
+              <button class="genre-chip" type="button" data-genre="R&amp;B" aria-pressed="false">R&amp;B</button>
+              <button class="genre-chip" type="button" data-genre="Country" aria-pressed="false">Country</button>
+              <button class="genre-chip genre-chip-sub" type="button" data-genre="Post-Hardcore" aria-pressed="false">Post-Hardcore</button>
+              <button class="genre-chip genre-chip-sub" type="button" data-genre="Metalcore" aria-pressed="false">Metalcore</button>
+              <button class="genre-chip genre-chip-sub" type="button" data-genre="Pop Punk" aria-pressed="false">Pop Punk</button>
+              <button class="genre-chip genre-chip-sub" type="button" data-genre="Indie" aria-pressed="false">Indie</button>
+              <button class="genre-chip genre-chip-sub" type="button" data-genre="Lo-Fi" aria-pressed="false">Lo-Fi</button>
+            </div>
+          </fieldset>
+
+          <div class="filter-group artist-filter">
+            <label for="artist-filter">Or focus on an artist <span>optional</span></label>
+            <div class="artist-input-wrap">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.8"></circle><path d="m13.2 13.2 4 4"></path></svg>
+              <input id="artist-filter" type="search" maxlength="80" placeholder="e.g. silverstein" autocomplete="off" aria-label="Filter songs by artist">
+            </div>
+          </div>
+
+          <fieldset class="filter-group difficulty-group">
+            <legend>Choose your difficulty</legend>
+            <div class="difficulty-options" id="difficulty-options">
+              <button type="button" class="difficulty-chip is-selected" data-difficulty="easy" aria-pressed="true">easy</button>
+              <button type="button" class="difficulty-chip" data-difficulty="medium" aria-pressed="false">medium</button>
+              <button type="button" class="difficulty-chip" data-difficulty="hard" aria-pressed="false">hard</button>
+              <button type="button" class="difficulty-chip" data-difficulty="expert" aria-pressed="false">expert</button>
+              <button type="button" class="difficulty-chip" data-difficulty="brutal" aria-pressed="false">brutal</button>
+            </div>
+            <p class="difficulty-hint" id="difficulty-hint">Starts at the beginning. No tricks, just ears.</p>
+          </fieldset>
+
+          <div class="setup-actions">
+            <button class="primary-button start-button" id="start-run" type="button">
+              <span>start a run</span><span class="button-arrow" aria-hidden="true">↗</span>
+            </button>
+            <p class="setup-status" id="setup-status" role="status" aria-live="polite">five random tracks, one run</p>
+          </div>
+        </aside>
+      </section>
+
+      <section class="game-view" id="game-view" aria-labelledby="game-title" hidden>
+        <div class="game-toolbar">
+          <button class="back-button" id="back-home" type="button" aria-label="Return to setup"><span aria-hidden="true">←</span> setup</button>
+          <div class="run-meta">
+            <div class="difficulty-display" id="difficulty-display">easy</div>
+            <div class="round-display"><span id="round-number">round 1</span><span class="round-total">/ 5</span></div>
+          </div>
+          <div class="score-display"><span class="score-label">total score</span><strong id="total-score" aria-live="polite">0</strong></div>
+        </div>
+
+        <div class="game-card">
+          <div class="game-card-heading">
+            <div>
+              <p class="section-kicker">listen closely</p>
+              <h2 id="game-title">what's that track?</h2>
+            </div>
+            <div class="round-progress" id="round-progress" aria-label="Round progress">
+              <span class="is-current"></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+
+          <div class="player-deck">
+            <div class="deck-topline">
+              <span class="deck-label"><span class="live-dot"></span> mystery track</span>
+              <span class="clip-length" id="clip-length">0.10s unlocked</span>
+            </div>
+
+            <div class="player-main">
+              <div class="record-art" aria-hidden="true">
+                <div class="record-art-disc"><div class="record-art-center"></div></div>
+              </div>
+              <div class="player-info">
+                <p class="player-title">unknown track</p>
+                <p class="player-subtitle">the answer is hiding in the audio</p>
+                <div class="waveform" id="waveform" aria-hidden="true"></div>
+              </div>
+              <button class="play-button" id="play-button" type="button" aria-label="Play unlocked audio slice">
+                <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"></path></svg>
+                <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM15 5h4v14h-4z"></path></svg>
+              </button>
+            </div>
+
+            <div class="audio-timeline-wrap">
+              <div class="audio-timeline" id="audio-timeline" role="img" aria-label="Unlocked portion of the 30-second preview">
+                <span class="timeline-unlocked" id="timeline-unlocked"></span>
+                <span class="timeline-playhead" id="timeline-playhead"></span>
+              </div>
+              <div class="timeline-labels"><span id="timeline-start">0:00</span><span>0:30 preview</span></div>
+            </div>
+
+            <div class="unlock-row">
+              <div class="unlock-copy"><span>need another hint?</span><small>unlock a longer listen</small></div>
+              <div class="unlock-buttons" aria-label="Unlock more audio">
+                <button class="unlock-button" type="button" data-unlock="0.1" aria-label="Unlock 0.10 seconds">0.1s</button>
+                <button class="unlock-button" type="button" data-unlock="0.5" aria-label="Unlock 0.50 seconds">0.5s</button>
+                <button class="unlock-button" type="button" data-unlock="1" aria-label="Unlock 1 second">1s</button>
+                <button class="unlock-button" type="button" data-unlock="3" aria-label="Unlock 3 seconds">3s</button>
+                <button class="unlock-button unlock-more" id="unlock-one-more" type="button" aria-label="Unlock one more second">+1s <span aria-hidden="true">↗</span></button>
+              </div>
+            </div>
+            <p class="unlock-note" id="unlock-note">Every extra second costs a few points. Save your ears and your score.</p>
+          </div>
+
+          <div class="guess-area">
+            <div class="guess-heading">
+              <div>
+                <p class="section-kicker">your turn</p>
+                <h3>name that song</h3>
+              </div>
+              <span class="round-score"><strong id="round-score">10,000</strong><small>round points</small></span>
+            </div>
+
+            <form class="guess-form" id="guess-form" autocomplete="off">
+              <div class="guess-input-wrap">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.8"></circle><path d="m13.2 13.2 4 4"></path></svg>
+                <input id="guess-input" type="search" maxlength="120" placeholder="type a song title or artist..." role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestion-list" aria-activedescendant="" aria-label="Guess the song title">
+                <div class="suggestion-list" id="suggestion-list" role="listbox" aria-label="Matching songs" hidden></div>
+              </div>
+              <button class="primary-button guess-button" id="guess-submit" type="submit">lock it in <span aria-hidden="true">↗</span></button>
+            </form>
+            <div class="guess-feedback" id="guess-feedback" role="status" aria-live="polite">Start with what you heard. You can do this.</div>
+
+            <div class="wrong-guesses" id="wrong-guesses-wrap" hidden>
+              <span class="wrong-label">not quite</span>
+              <div class="wrong-pills" id="wrong-guesses"></div>
+            </div>
+          </div>
+
+          <div class="result-panel" id="result-panel" hidden aria-live="polite">
+            <div class="result-art-wrap" id="result-art-wrap"></div>
+            <div class="result-copy">
+              <p class="section-kicker" id="result-kicker">that's the one</p>
+              <h3 id="result-title"></h3>
+              <p id="result-artist"></p>
+              <div class="result-meta-row"><span id="result-round-score"></span><a id="itunes-link" href="https://www.apple.com/itunes/" target="_blank" rel="noopener noreferrer">open in iTunes Store ↗</a></div>
+              <p class="itunes-credit">Preview content provided courtesy of iTunes.</p>
+            </div>
+            <button class="primary-button next-button" id="next-round" type="button">next round <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+
+        <p class="game-footer-note">previews and catalogue details from iTunes · keep it fun, keep it fair</p>
+      </section>
+
+      <section class="finish-view" id="finish-view" aria-labelledby="finish-title" hidden>
+        <div class="finish-card">
+          <div class="finish-icon" aria-hidden="true">✳</div>
+          <p class="section-kicker">run complete</p>
+          <h2 id="finish-title">nice ears.</h2>
+          <p class="finish-copy">that's five tracks in the books. here's how you went.</p>
+          <div class="final-score"><span>final score</span><strong id="final-score">0</strong><small>out of 50,000</small></div>
+          <div class="finish-stats"><div><strong id="correct-count">0/5</strong><span>tracks named</span></div><div><strong id="difficulty-result">easy</strong><span>difficulty</span></div></div>
+          <button class="primary-button replay-button" id="play-again" type="button">play again <span aria-hidden="true">↗</span></button>
+          <button class="text-button" id="finish-home" type="button">back to setup</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>tunespy <span class="footer-separator">·</span> made for curious ears</span>
+      <span>music data and previews courtesy of iTunes</span>
+    </footer>
+  </div>
+
+  <audio id="preview-audio" preload="none"></audio>
+  <div class="sr-only" id="screen-reader-status" role="status" aria-live="polite"></div>
+</body>
+</html>
