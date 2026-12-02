@@ -91,6 +91,7 @@
     skip: $("#skip-track"),
     setupStatus: $("#setup-status"),
     artist: $("#artist-filter"),
+    hitsOnly: $("#hits-only"),
     difficultyHint: $("#difficulty-hint"),
     audio: $("#preview-audio"),
     play: $("#play-button"),
@@ -341,50 +342,71 @@
     return copy;
   }
 
+  async function getChartSongs() {
+    const response = await fetchWithTimeout(
+      "https://rss.applemarketingtools.com/api/v2/au/music/most-played/100/songs.json"
+    );
+    const entries = response && response.feed && response.feed.results;
+    if (!Array.isArray(entries) || !entries.length) {
+      throw new Error("Apple's Australian chart is unavailable right now. Turn off Hits only and try again.");
+    }
+    const ids = entries.map((entry) => String(entry.id || "").match(/\\d+/)?.[0]).filter(Boolean);
+    const params = new URLSearchParams({ id: ids.join(","), entity: "song", country: COUNTRY });
+    const lookupUrl = "https://itunes.apple.com/lookup?" + params.toString();
+    const payload = await jsonpRequest(lookupUrl);
+    return filterSongs(payload && payload.results);
+  }
+
   async function getRunSongs() {
     const artistInput = el.artist.value.trim();
     const artistNeedle = normalize(artistInput);
     const requestedGenre = state.genre;
     const config = GENRES[requestedGenre] || GENRES.All;
-    const artistPool = ARTIST_POOLS[requestedGenre] || ARTIST_POOLS.All;
-    const seeds = artistInput ? [artistInput] : shuffle(artistPool).slice(0, 4);
     const foundTracks = new Map();
-    let lastSearchError = null;
 
-    for (const seed of seeds) {
-      el.setupStatus.textContent = artistInput
-        ? "looking up " + seed + "..."
-        : "finding tracks from " + seed + "...";
-      try {
-        const results = await searchITunes(seed, artistInput ? 100 : 50);
-        for (const song of results) {
-          const catalogueArtist = normalize(song.artistName);
-          // Keep the match tight so unrelated covers and compilation tracks are excluded.
-          const artistMatches = artistInput
-            ? catalogueArtist.includes(artistNeedle)
-            : catalogueArtist === normalize(seed);
-          if (!artistMatches) continue;
-          if (requestedGenre !== "All" && config.family !== "subgenre" && !genreMatches(song, requestedGenre)) continue;
-          const key = song.trackId ? "id:" + song.trackId : normalize(song.trackName) + "|" + catalogueArtist;
-          if (!foundTracks.has(key)) foundTracks.set(key, song);
-        }
-      } catch (error) {
-        if (error && error.name === "AbortError") throw error;
-        lastSearchError = error;
+    if (el.hitsOnly && el.hitsOnly.checked) {
+      el.setupStatus.textContent = "checking the australian top 100...";
+      const chartTracks = await getChartSongs();
+      const filtered = chartTracks.filter((song) => {
+        const artistMatches = !artistNeedle || normalize(song.artistName).includes(artistNeedle);
+        const genreMatchesSelection = requestedGenre === "All" ||
+          config.family === "subgenre" || genreMatches(song, requestedGenre);
+        return artistMatches && genreMatchesSelection;
+      });
+      if (filtered.length < ROUND_COUNT) {
+        throw new Error("Only " + filtered.length + " playable chart tracks match those filters. Try another genre or turn off Hits only.");
       }
+      return shuffle(filtered);
+    }
 
-      // One artist usually supplies enough variety; otherwise blend the next
-      // seed to keep the run varied without hitting Apple's search limit.
-      if (foundTracks.size >= 75) break;
+    const terms = artistInput
+      ? [artistInput]
+      : requestedGenre === "All"
+        ? ["pop", "rock", "hip hop", "alternative", "dance", "country", "r&b"]
+        : [config.term, requestedGenre === "Post-Hardcore" ? "post hardcore" : config.term];
+
+    for (const term of [...new Set(terms.filter(Boolean))]) {
+      el.setupStatus.textContent = artistInput
+        ? "finding songs by " + artistInput + "..."
+        : requestedGenre === "All"
+          ? "building a mixed music pool..."
+          : "finding " + requestedGenre + " tracks...";
+      const results = await searchITunes(term, 100);
+      for (const song of results) {
+        if (artistNeedle && !normalize(song.artistName).includes(artistNeedle)) continue;
+        if (!artistNeedle && requestedGenre !== "All" &&
+            config.family !== "subgenre" && !genreMatches(song, requestedGenre)) continue;
+        const key = song.trackId ? "id:" + song.trackId :
+          normalize(song.trackName) + "|" + normalize(song.artistName);
+        if (!foundTracks.has(key)) foundTracks.set(key, song);
+      }
     }
 
     const pool = Array.from(foundTracks.values());
     if (pool.length < ROUND_COUNT) {
-      if (lastSearchError && pool.length === 0) throw lastSearchError;
-      if (artistInput) {
-        throw new Error("Couldn't find five playable tracks credited to that artist. Check the spelling or try another artist.");
-      }
-      throw new Error("Not enough playable tracks found for " + requestedGenre + ". Try another genre.");
+      throw new Error(artistInput
+        ? "Couldn't find five playable tracks by that artist. Try a different spelling or remove the artist filter."
+        : "Not enough playable tracks found. Try another genre or enable Hits only.");
     }
     return shuffle(pool);
   }
@@ -938,6 +960,15 @@
         updateSelectionDisplay();
       });
     });
+
+    if (el.hitsOnly) {
+      el.hitsOnly.addEventListener("change", () => {
+        el.setupStatus.textContent = el.hitsOnly.checked
+          ? "only tracks from the australian top 100"
+          : "five random tracks, one run";
+        el.setupStatus.classList.remove("is-error");
+      });
+    }
 
     el.start.addEventListener("click", startRun);
     if (el.retry) el.retry.addEventListener("click", startRun);
