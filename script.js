@@ -308,7 +308,7 @@
     if (!Array.isArray(entries) || !entries.length) {
       throw new Error("Apple's Australian chart is unavailable right now. Turn off Hits only and try again.");
     }
-    const ids = entries.map((entry) => String(entry.id || "").match(/\\d+/)?.[0]).filter(Boolean);
+    const ids = entries.map((entry) => String(entry.id || "").match(/\d+/)?.[0]).filter(Boolean);
     const params = new URLSearchParams({ id: ids.join(","), entity: "song", country: COUNTRY });
     const lookupUrl = "https://itunes.apple.com/lookup?" + params.toString();
     const payload = await jsonpRequest(lookupUrl);
@@ -316,7 +316,7 @@
   }
 
   function titleFromGenreFile(filename) {
-    const base = filename.replace(/\\.txt$/i, "").replace(/[_]+/g, "-").trim();
+    const base = filename.replace(/\.txt$/i, "").replace(/[_]+/g, "-").trim();
     const key = normalize(base);
     if (key === "r and b") return "R&B";
     return base.split("-").filter(Boolean).map((part) =>
@@ -326,8 +326,8 @@
 
   function parseArtistText(text) {
     return uniqueArtists(String(text || "")
-      .replace(/^\\uFEFF/, "")
-      .split(/\\r?\\n/)
+      .replace(/^\uFEFF/, "")
+      .split(/\r?\n/)
       .map((line) => line.trim())
       .filter((line) => line && !line.startsWith("#") && !line.startsWith("//")));
   }
@@ -345,14 +345,14 @@
   }
 
   async function readGenreFile(filename, downloadUrl) {
-    if (!/^[a-z0-9._&() -]+\\.txt$/i.test(filename) || /^readme\\.txt$/i.test(filename)) return null;
+    if (!/^[a-z0-9._&() -]+\.txt$/i.test(filename) || /^readme\.txt$/i.test(filename)) return null;
     const safeName = filename.split("/").pop();
     const url = downloadUrl || (GENRE_DIRECTORY_RAW + encodeURIComponent(safeName));
     const text = await fetchTextWithTimeout(url, 7000);
     const artists = parseArtistText(text);
     if (!artists.length) return null;
     return {
-      id: safeName.replace(/\\.txt$/i, "").toLowerCase(),
+      id: safeName.replace(/\.txt$/i, "").toLowerCase(),
       filename: safeName,
       name: titleFromGenreFile(safeName),
       artists
@@ -368,7 +368,7 @@
       const listing = await fetchWithTimeout(GENRE_DIRECTORY_API);
       if (!Array.isArray(listing)) throw new Error("GitHub returned an unexpected folder listing.");
       files = listing
-        .filter((item) => item && item.type === "file" && /\\.txt$/i.test(item.name || "") && !/^readme\\.txt$/i.test(item.name))
+        .filter((item) => item && item.type === "file" && /\.txt$/i.test(item.name || "") && !/^readme\.txt$/i.test(item.name))
         .map((item) => ({ name: item.name, url: item.download_url }));
     } catch (error) {
       directoryError = error;
