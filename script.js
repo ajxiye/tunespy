@@ -77,6 +77,7 @@
     popularFirst: $("#popular-first"),
     roundCountOptions: $("#round-count-options"),
     roundCountHint: $("#round-count-hint"),
+    homeRoundCount: $("#home-round-count"),
     currentStreak: $("#current-streak"),
     personalBest: $("#personal-best"),
     longestStreak: $("#longest-streak"),
@@ -1213,6 +1214,7 @@
       button.setAttribute("aria-pressed",selected?"true":"false");
     });
     if(el.roundCountHint) el.roundCountHint.textContent=state.roundCount+" songs · up to "+formatNumber(state.roundCount*ROUND_MAX_SCORE)+" base points";
+    if(el.homeRoundCount) el.homeRoundCount.textContent=String(state.roundCount);
   }
 
     function finishRun() {
@@ -1226,7 +1228,7 @@
     const best=savePersonalBest();
     if(el.personalBest) el.personalBest.textContent=formatNumber(best);
     if(el.longestStreak) el.longestStreak.textContent=String(state.longestStreak);
-    const maximum=state.roundCount*ROUND_MAX_SCORE+(Math.max(0,state.roundCount-1)*250);
+    const maximum=state.roundCount*ROUND_MAX_SCORE+Array.from({length:state.roundCount},(_,index)=>Math.min(1500,Math.max(0,index)*250)).reduce((sum,value)=>sum+value,0);
     const maxLabel=$("#final-score-max");
     if(maxLabel) maxLabel.textContent="out of "+formatNumber(maximum);
     renderRunReview();
