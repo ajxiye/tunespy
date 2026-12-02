@@ -376,7 +376,7 @@
 
       // One artist usually supplies enough variety; otherwise blend the next
       // seed to keep the run varied without hitting Apple's search limit.
-      if (foundTracks.size >= 35) break;
+      if (foundTracks.size >= 75) break;
     }
 
     const pool = Array.from(foundTracks.values());
