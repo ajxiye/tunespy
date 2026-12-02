@@ -3,7 +3,6 @@
 
   const API_URL = "https://itunes.apple.com/search";
   const COUNTRY = "AU";
-  const ROUND_COUNT = 5;
   const ROUND_MAX_SCORE = 10000;
   const WRONG_GUESS_COST = 550;
   const UNLOCK_ACTION_COST = 55;
@@ -30,12 +29,20 @@
     genreCatalog: [],
     genreLoadPromise: null,
     difficulty: "easy",
+    roundCount: 5,
+    popularFirst: true,
+    chartRanks: new Map(),
+    chartSavedAt: 0,
     songs: [],
     backupSongs: [],
     starting: false,
     roundIndex: 0,
     totalScore: 0,
     correctCount: 0,
+    streak: 0,
+    longestStreak: 0,
+    runResults: [],
+    recentTrackIds: [],
     round: null,
     playing: false,
     playTimer: null,
@@ -67,6 +74,15 @@
     genreOptions: $("#genre-options"),
     genreSummary: $("#genre-summary"),
     hitsOnly: $("#hits-only"),
+    popularFirst: $("#popular-first"),
+    roundCountOptions: $("#round-count-options"),
+    roundCountHint: $("#round-count-hint"),
+    currentStreak: $("#current-streak"),
+    personalBest: $("#personal-best"),
+    longestStreak: $("#longest-streak"),
+    shareRun: $("#share-run"),
+    runReview: $("#run-review"),
+    artistHint: $("#artist-hint"),
     difficultyHint: $("#difficulty-hint"),
     audio: $("#preview-audio"),
     play: $("#play-button"),
@@ -300,22 +316,55 @@
     return copy;
   }
 
-  async function getChartSongs() {
+  function chartEntryId(entry) {
+    const raw = String(entry && entry.id || "");
+    try {
+      const parsed = new URL(raw);
+      const queryId = parsed.searchParams.get("i");
+      if (queryId && /^\\d+$/.test(queryId)) return queryId;
+      const parts = parsed.pathname.match(/\\d+/g);
+      if (parts && parts.length) return parts[parts.length - 1];
+    } catch { /* some RSS feeds provide the numeric ID directly */ }
+    return raw.match(/\\d+/)?.[0] || "";
+  }
+
+  async function getChartFeed() {
+    if (state.chartRanks.size && Date.now() - state.chartSavedAt < 15 * 60 * 1000) {
+      return state.chartRanks;
+    }
     const response = await fetchWithTimeout(
       "https://rss.applemarketingtools.com/api/v2/au/music/most-played/100/songs.json"
     );
     const entries = response && response.feed && response.feed.results;
-    if (!Array.isArray(entries) || !entries.length) {
-      throw new Error("Apple's Australian chart is unavailable right now. Turn off Hits only and try again.");
-    }
-    const ids = entries.map((entry) => String(entry.id || "").match(/\d+/)?.[0]).filter(Boolean);
-    const params = new URLSearchParams({ id: ids.join(","), entity: "song", country: COUNTRY });
-    const lookupUrl = "https://itunes.apple.com/lookup?" + params.toString();
-    const payload = await jsonpRequest(lookupUrl);
-    return filterSongs(payload && payload.results);
+    if (!Array.isArray(entries) || !entries.length) throw new Error("Apple's Australian chart is unavailable.");
+    const ranks = new Map();
+    entries.forEach((entry,index) => {
+      const id=chartEntryId(entry);
+      const name=entry.name || entry.trackName || "";
+      const artist=entry.artistName || "";
+      const rank=index+1;
+      if(id) ranks.set("id:"+id,rank);
+      if(name&&artist) ranks.set("name:"+normalize(name)+"|"+normalize(artist),rank);
+    });
+    state.chartRanks=ranks;
+    state.chartSavedAt=Date.now();
+    return ranks;
   }
 
-  function titleFromGenreFile(filename) {
+  async function getChartSongs() {
+    const ranks = await getChartFeed();
+    const ids = Array.from(ranks.keys()).filter((key)=>key.startsWith("id:")).map((key)=>key.slice(3));
+    if (!ids.length) throw new Error("Apple's Australian chart did not return song IDs.");
+    const params = new URLSearchParams({ id: ids.join(","), entity: "song", country: COUNTRY });
+    const payload = await jsonpRequest("https://itunes.apple.com/lookup?" + params.toString());
+    return filterSongs(payload && payload.results).sort((a,b) => {
+      const rankA=ranks.get("id:"+a.trackId) || ranks.get("name:"+normalize(a.trackName)+"|"+normalize(a.artistName)) || 999;
+      const rankB=ranks.get("id:"+b.trackId) || ranks.get("name:"+normalize(b.trackName)+"|"+normalize(b.artistName)) || 999;
+      return rankA-rankB;
+    });
+  }
+
+    function titleFromGenreFile(filename) {
     const base = filename.replace(/\.txt$/i, "").replace(/[_]+/g, "-").trim();
     const key = normalize(base);
     if (key === "r and b") return "R&B";
@@ -442,76 +491,136 @@
   }
 
   function getSelectedGenreArtists() {
-    if (state.genre === "all") {
-      return uniqueArtists(state.genreCatalog.flatMap((genre) => genre.artists));
-    }
+    if (state.genre === "all") return uniqueArtists(state.genreCatalog.flatMap((genre) => genre.artists));
     const selected = state.genreCatalog.find((genre) => genre.id === state.genre);
     return selected ? selected.artists.slice() : [];
   }
 
-  function artistCreditMatches(credit, artist) {
-    return normalize(credit) === normalize(artist);
+  function recentKey(song) {
+    return song.trackId ? String(song.trackId) : normalize(song.trackName)+"|"+normalize(song.artistName);
+  }
+
+  function readRecentTracks() {
+    try {
+      const stored=JSON.parse(localStorage.getItem("tunespy:recent-tracks") || "[]");
+      return Array.isArray(stored) ? stored.map(String) : [];
+    } catch { return []; }
+  }
+
+  function rememberRecentTracks(songs) {
+    const current=songs.map(recentKey);
+    const next=Array.from(new Set(current.concat(state.recentTrackIds))).slice(0,60);
+    state.recentTrackIds=next;
+    try { localStorage.setItem("tunespy:recent-tracks",JSON.stringify(next)); } catch { /* storage can be unavailable */ }
+  }
+
+  function getPersonalBestKey() {
+    return "tunespy:best:"+state.difficulty+":"+state.genre+":"+state.roundCount;
+  }
+
+  function getPersonalBest() {
+    try {
+      const value=Number(localStorage.getItem(getPersonalBestKey()) || 0);
+      return Number.isFinite(value) ? value : 0;
+    } catch { return 0; }
+  }
+
+  function savePersonalBest() {
+    const previous=getPersonalBest();
+    const best=Math.max(previous,state.totalScore);
+    try { localStorage.setItem(getPersonalBestKey(),String(best)); } catch { /* best score remains session-only */ }
+    return best;
+  }
+
+  function updateStreakDisplay() {
+    if (el.currentStreak) el.currentStreak.textContent=String(state.streak);
+  }
+
+  function weightedPopularOrder(songs, ranks) {
+    const ranked=songs.map((song) => {
+      const byId=ranks.get("id:"+song.trackId);
+      const byName=ranks.get("name:"+normalize(song.trackName)+"|"+normalize(song.artistName));
+      const chartRank=byId || byName || 0;
+      const searchRank=Number(song.searchRank || 0);
+      const popularityScore=chartRank ? (12000-chartRank*80) : Math.max(100,1800-searchRank*24);
+      return {...song,chartRank,searchRank,popularityScore};
+    }).sort((a,b)=>b.popularityScore-a.popularityScore);
+
+    const selected=[];
+    const remaining=ranked.slice();
+    while(selected.length<state.roundCount && remaining.length) {
+      const windowSize=Math.min(remaining.length,Math.max(20,state.roundCount*6));
+      const candidates=remaining.slice(0,windowSize);
+      const weights=candidates.map((song,index)=>1/Math.pow(index+1,0.85));
+      const total=weights.reduce((sum,value)=>sum+value,0);
+      let cursor=Math.random()*total;
+      let chosenIndex=0;
+      for(let i=0;i<weights.length;i++) {
+        cursor-=weights[i];
+        if(cursor<=0) { chosenIndex=i; break; }
+      }
+      selected.push(...remaining.splice(chosenIndex,1));
+    }
+    return selected.concat(shuffle(remaining));
   }
 
   async function getRunSongs() {
-    const typedArtist = el.artist.value.trim();
-    const artistPool = typedArtist ? [typedArtist] : getSelectedGenreArtists();
-    if (!artistPool.length) {
-      throw new Error("This genre has no artists yet. Add artists to its .txt file in the genres folder.");
-    }
+    const typedArtist=el.artist.value.trim();
+    const artistPool=typedArtist ? [typedArtist] : getSelectedGenreArtists();
+    if(!artistPool.length) throw new Error("This genre has no artists yet. Add artists to its .txt file.");
 
-    if (el.hitsOnly && el.hitsOnly.checked) {
-      el.setupStatus.textContent = "checking the australian top 100...";
-      const chartTracks = await getChartSongs();
-      const selectedNames = new Set(artistPool.map(normalize));
-      const filtered = chartTracks.filter((song) => selectedNames.has(normalize(song.artistName)));
-      if (filtered.length < ROUND_COUNT) {
-        throw new Error("Fewer than five playable chart tracks matched this artist list. Turn off Hits only or choose another genre.");
+    if(el.hitsOnly && el.hitsOnly.checked) {
+      el.setupStatus.textContent="checking the australian top 100...";
+      const chartTracks=await getChartSongs();
+      const selectedNames=new Set(artistPool.map(normalize));
+      const filtered=chartTracks.filter(song=>selectedNames.has(normalize(song.artistName)));
+      if(filtered.length<state.roundCount) {
+        throw new Error("Only "+filtered.length+" playable chart tracks match. Try a shorter run or turn off Hits only.");
       }
-      return shuffle(filtered);
+      return filtered;
     }
 
-    // The .txt files are the source of truth. Search each artist name, never
-    // a vague genre phrase, so compilation artists and random covers cannot
-    // leak into the result pool.
-    const searchTargets = typedArtist
-      ? [typedArtist]
-      : shuffle(artistPool).slice(0, Math.min(10, artistPool.length));
-    const foundTracks = new Map();
-    const failedArtists = [];
+    const targets=typedArtist ? [typedArtist] : shuffle(uniqueArtists(artistPool)).slice(0,Math.min(10,artistPool.length));
+    const foundTracks=new Map();
+    const failedArtists=[];
+    const popularPromise=state.popularFirst ? getChartFeed().catch(error=>{console.warn("Chart ranking unavailable; using catalogue order.",error);return new Map();}) : Promise.resolve(new Map());
+    let nextTarget=0;
+    let enoughTracks=false;
 
-    for (let index = 0; index < searchTargets.length; index += 1) {
-      const artist = searchTargets[index];
-      el.setupStatus.textContent = "searching artists " + (index + 1) + " of " + searchTargets.length + "...";
-      try {
-        const results = await searchITunes(artist, 100);
-        for (const song of results) {
-          if (!artistCreditMatches(song.artistName, artist)) continue;
-          const key = song.trackId ? "id:" + song.trackId :
-            normalize(song.trackName) + "|" + normalize(song.artistName);
-          if (!foundTracks.has(key)) foundTracks.set(key, song);
+    async function worker() {
+      while(nextTarget<targets.length && !enoughTracks) {
+        const index=nextTarget++;
+        const artist=targets[index];
+        el.setupStatus.textContent="searching "+(index+1)+" of "+targets.length+" artists...";
+        try {
+          const results=await searchITunes(artist,60);
+          results.forEach((song,searchIndex)=>{
+            if(!artistCreditMatches(song.artistName,artist)) return;
+            const key=song.trackId ? "id:"+song.trackId : recentKey(song);
+            if(!foundTracks.has(key)) foundTracks.set(key,{...song,searchRank:searchIndex});
+          });
+        } catch(error) {
+          if(error&&error.name==="AbortError") throw error;
+          failedArtists.push(artist);
         }
-      } catch (error) {
-        if (error && error.name === "AbortError") throw error;
-        failedArtists.push(artist);
+        if(foundTracks.size>=Math.max(24,state.roundCount*4)) enoughTracks=true;
       }
-
-      // Search several artists for variety, but avoid needless requests once
-      // there is a healthy pool to shuffle from.
-      if (index >= 4 && foundTracks.size >= 35) break;
     }
 
-    const pool = Array.from(foundTracks.values());
-    if (pool.length < ROUND_COUNT) {
-      if (typedArtist) {
-        throw new Error("Couldn't find five playable previews credited to " + typedArtist + ". Check the spelling or try another artist.");
-      }
-      if (failedArtists.length === searchTargets.length) {
-        throw new Error("Artist searches failed. Check your connection and try again.");
-      }
-      throw new Error("Only " + pool.length + " playable previews were found. Add more artists to this genre file or try another genre.");
+    await Promise.all(Array.from({length:Math.min(4,targets.length)},()=>worker()));
+    const ranks=await popularPromise;
+    let pool=Array.from(foundTracks.values());
+    if(pool.length<state.roundCount) {
+      if(typedArtist) throw new Error("Couldn't find enough playable previews credited to "+typedArtist+". Try another spelling.");
+      if(failedArtists.length===targets.length) throw new Error("Artist searches failed. Check your connection and try again.");
+      throw new Error("Only "+pool.length+" playable previews were found. Add more artists or choose a different genre.");
     }
-    return shuffle(pool);
+
+    const unseen=pool.filter(song=>!state.recentTrackIds.includes(recentKey(song)));
+    if(unseen.length>=state.roundCount) pool=unseen;
+    if(state.popularFirst) pool=weightedPopularOrder(pool,ranks);
+    else pool=shuffle(pool);
+    return pool;
   }
 
     function formatNumber(value) {
@@ -725,12 +834,17 @@
       if (state.genreLoadPromise) await state.genreLoadPromise;
       if (!state.genreCatalog.length) throw new Error("No genre files loaded. Check the genres folder in GitHub.");
       const found = await getRunSongs();
-      state.songs = found.slice(0, ROUND_COUNT);
-      state.backupSongs = found.slice(ROUND_COUNT);
+      state.songs = found.slice(0, state.roundCount);
+      state.backupSongs = found.slice(state.roundCount);
+      rememberRecentTracks(state.songs);
       state.roundIndex = 0;
       state.totalScore = 0;
       state.correctCount = 0;
+      state.streak = 0;
+      state.longestStreak = 0;
+      state.runResults = [];
       state.round = null;
+      updateStreakDisplay();
       updateTotalScore();
       el.home.hidden = true;
       el.finish.hidden = true;
@@ -756,16 +870,19 @@
     if (!song) { finishRun(); return; }
     state.round = {
       song, startOffset: 0, unlockedSeconds: 0.1, maxUnlock: 30,
-      score: ROUND_MAX_SCORE, wrongGuesses: [], answered: false
+      score: ROUND_MAX_SCORE, wrongGuesses: [], answered: false, hintUsed: false, earnedScore: 0
     };
     el.roundNumber.textContent = "round " + (index + 1);
-    el.roundProgress.querySelectorAll("span").forEach((bar, barIndex) => {
-      bar.classList.toggle("is-done", barIndex < index);
-      bar.classList.toggle("is-current", barIndex === index);
-    });
+    const totalLabel=$("#round-total");
+    if(totalLabel) totalLabel.textContent=String(state.roundCount);
+    renderRoundProgress();
     $(".player-title").textContent = "unknown track";
     $(".player-subtitle").textContent = "the answer is hiding in the audio";
     el.guessInput.value = "";
+    if(el.artistHint) {
+      el.artistHint.disabled=false;
+      el.artistHint.textContent="artist hint −400";
+    }
     el.guessInput.disabled = false;
     el.guessSubmit.disabled = false;
     el.guessForm.hidden = false;
@@ -931,8 +1048,13 @@
     if (isCorrectGuess(cleanGuess, selectedSong, round.song)) {
       stopPlayback(true);
       state.correctCount += 1;
-      state.totalScore += round.score;
+      state.streak += 1;
+      state.longestStreak = Math.max(state.longestStreak,state.streak);
+      const streakBonus=Math.min(1500,Math.max(0,state.streak-1)*250);
+      round.earnedScore=Math.max(0,round.score+streakBonus);
+      state.totalScore += round.earnedScore;
       updateTotalScore();
+      updateStreakDisplay();
       revealAnswer(true, false);
       return;
     }
@@ -954,6 +1076,12 @@
     const round = state.round;
     if (!round || round.answered) return;
     round.answered = true;
+    if(!wasCorrect) {
+      state.streak=0;
+      updateStreakDisplay();
+    }
+    if(!round.earnedScore) round.earnedScore=wasCorrect ? round.score : 0;
+    state.runResults.push({song:round.song,correct:wasCorrect,score:round.earnedScore||0});
     stopPlayback(true);
     setSuggestionsVisible(false);
     el.guessForm.hidden = true;
@@ -965,7 +1093,10 @@
     el.resultKicker.textContent = previewFailed ? "preview unavailable" : (wasCorrect ? "that's the one" : "the track was");
     el.resultTitle.textContent = round.song.trackName;
     el.resultArtist.textContent = round.song.artistName;
-    el.resultScore.textContent = wasCorrect ? "+" + formatNumber(round.score) + " points" : "+0 points";
+    const streakBonus=wasCorrect ? Math.max(0,(round.earnedScore||0)-round.score) : 0;
+    el.resultScore.textContent = wasCorrect
+      ? "+" + formatNumber(round.earnedScore) + " points" + (streakBonus ? " · includes "+formatNumber(streakBonus)+" streak bonus" : "")
+      : "+0 points";
     el.itunes.href = round.song.trackViewUrl || "https://www.apple.com/itunes/";
     el.itunes.textContent = "open in iTunes Store ↗";
     el.resultArt.replaceChildren();
@@ -980,7 +1111,7 @@
       el.resultArt.textContent = "♫";
     }
 
-    el.next.innerHTML = state.roundIndex === ROUND_COUNT - 1
+    el.next.innerHTML = state.roundIndex === state.roundCount - 1
       ? "see your results <span aria-hidden='true'>↗</span>"
       : "next round <span aria-hidden='true'>↗</span>";
 
@@ -995,21 +1126,110 @@
   }
 
   async function advanceRound() {
-    if (state.roundIndex >= ROUND_COUNT - 1) {
+    if (state.roundIndex >= state.roundCount - 1) {
       finishRun();
       return;
     }
     await loadRound(state.roundIndex + 1);
   }
 
-  function finishRun() {
+  function renderRoundProgress() {
+    el.roundProgress.replaceChildren();
+    for(let index=0;index<state.roundCount;index++) {
+      const bar=document.createElement("span");
+      if(index<state.roundIndex) bar.classList.add("is-done");
+      if(index===state.roundIndex) bar.classList.add("is-current");
+      el.roundProgress.appendChild(bar);
+    }
+    el.roundProgress.setAttribute("aria-label","Round "+(state.roundIndex+1)+" of "+state.roundCount);
+  }
+
+  function revealArtistHint() {
+    const round=state.round;
+    if(!round||round.answered||round.hintUsed) return;
+    round.hintUsed=true;
+    round.score=Math.max(0,round.score-400);
+    $(".player-subtitle").textContent="artist: "+round.song.artistName;
+    if(el.artistHint) {
+      el.artistHint.disabled=true;
+      el.artistHint.textContent="artist revealed";
+    }
+    updateRoundScore();
+    setFeedback("Artist revealed. −400 points. Now find the track.", "normal");
+  }
+
+  function renderRunReview() {
+    if(!el.runReview) return;
+    el.runReview.replaceChildren();
+    state.runResults.forEach((entry,index)=>{
+      const row=document.createElement("div");
+      row.className="review-row";
+      const number=document.createElement("span");
+      number.className="review-number";
+      number.textContent=String(index+1).padStart(2,"0");
+      const copy=document.createElement("div");
+      copy.className="review-copy";
+      const title=document.createElement("strong");
+      title.textContent=entry.song.trackName;
+      const artist=document.createElement("span");
+      artist.textContent=entry.song.artistName;
+      copy.append(title,artist);
+      const score=document.createElement("span");
+      score.className=entry.correct?"review-score":"review-score is-missed";
+      score.textContent=entry.correct?"+"+formatNumber(entry.score):"missed";
+      row.append(number,copy,score);
+      if(entry.song.trackViewUrl) {
+        row.tabIndex=0;
+        row.setAttribute("role","link");
+        row.setAttribute("aria-label","Open "+entry.song.trackName+" in the iTunes Store");
+        row.addEventListener("click",()=>window.open(entry.song.trackViewUrl,"_blank","noopener"));
+        row.addEventListener("keydown",(event)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();window.open(entry.song.trackViewUrl,"_blank","noopener");}});
+      }
+      el.runReview.appendChild(row);
+    });
+  }
+
+  async function shareRun() {
+    const textValue="tunespy · "+state.correctCount+"/"+state.roundCount+" tracks guessed · "+formatNumber(state.totalScore)+" points · "+state.difficulty+" mode";
+    try {
+      if(navigator.share) await navigator.share({title:"my tunespy run",text:textValue,url:location.href});
+      else if(navigator.clipboard&&navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(textValue+"\n"+location.href);
+        el.shareRun.textContent="copied to clipboard ✓";
+      } else {
+        el.shareRun.textContent=textValue;
+      }
+    } catch(error) {
+      if(error&&error.name!=="AbortError") {
+        el.shareRun.textContent="couldn't share";
+      }
+    }
+  }
+
+  function updateRoundCountSelection() {
+    $$("[data-round-count]").forEach(button=>{
+      const selected=Number(button.dataset.roundCount)===state.roundCount;
+      button.classList.toggle("is-selected",selected);
+      button.setAttribute("aria-pressed",selected?"true":"false");
+    });
+    if(el.roundCountHint) el.roundCountHint.textContent=state.roundCount+" songs · up to "+formatNumber(state.roundCount*ROUND_MAX_SCORE)+" base points";
+  }
+
+    function finishRun() {
     stopPlayback(true);
     el.game.hidden = true;
     el.home.hidden = true;
     el.finish.hidden = false;
     el.finalScore.textContent = formatNumber(state.totalScore);
-    el.correctCount.textContent = state.correctCount + "/" + ROUND_COUNT;
+    el.correctCount.textContent = state.correctCount + "/" + state.roundCount;
     el.difficultyResult.textContent = state.difficulty;
+    const best=savePersonalBest();
+    if(el.personalBest) el.personalBest.textContent=formatNumber(best);
+    if(el.longestStreak) el.longestStreak.textContent=String(state.longestStreak);
+    const maximum=state.roundCount*ROUND_MAX_SCORE+(Math.max(0,state.roundCount-1)*250);
+    const maxLabel=$("#final-score-max");
+    if(maxLabel) maxLabel.textContent="out of "+formatNumber(maximum);
+    renderRunReview();
   }
 
   function goHome() {
@@ -1021,7 +1241,7 @@
     el.audio.pause();
     el.audio.removeAttribute("src");
     el.audio.load();
-    el.setupStatus.textContent = "five random tracks, one run";
+    el.setupStatus.textContent = "ready when you are";
     el.setupStatus.classList.remove("is-error");
     if (el.retry) el.retry.hidden = true;
     el.start.focus({ preventScroll: true });
@@ -1052,6 +1272,22 @@
   }
 
   function bindEvents() {
+    if(el.roundCountOptions) {
+      el.roundCountOptions.addEventListener("click",(event)=>{
+        const button=event.target.closest("[data-round-count]");
+        if(!button) return;
+        state.roundCount=Number(button.dataset.roundCount);
+        updateRoundCountSelection();
+      });
+    }
+    if(el.popularFirst) {
+      el.popularFirst.addEventListener("change",()=>{
+        state.popularFirst=el.popularFirst.checked;
+      });
+    }
+    if(el.artistHint) el.artistHint.addEventListener("click",revealArtistHint);
+    if(el.shareRun) el.shareRun.addEventListener("click",shareRun);
+
     el.genreOptions.addEventListener("click", (event) => {
       const button = event.target.closest("[data-genre]");
       if (!button) return;
@@ -1129,6 +1365,14 @@
       startRun();
     });
     $("#finish-home").addEventListener("click", goHome);
+    document.addEventListener("keydown",(event)=>{
+      if(el.game.hidden||!state.round||state.round.answered||event.repeat) return;
+      const target=event.target;
+      if(target&&(/INPUT|TEXTAREA|SELECT/.test(target.tagName)||target.isContentEditable)) return;
+      if(event.code==="Space") { event.preventDefault(); togglePlayback(); return; }
+      const unlockMap={"1":0.1,"2":0.5,"3":1,"4":3};
+      if(Object.prototype.hasOwnProperty.call(unlockMap,event.key)) unlockTo(unlockMap[event.key]);
+    });
 
     el.audio.addEventListener("timeupdate", () => {
       if (state.playing && state.round) {
@@ -1142,6 +1386,10 @@
 
   buildWaveform();
   bindEvents();
+  state.recentTrackIds=readRecentTracks();
+  if(el.popularFirst) state.popularFirst=el.popularFirst.checked;
+  updateRoundCountSelection();
+  updateStreakDisplay();
   state.genreLoadPromise = loadGenreCatalog().catch((error) => {
     console.error("tunespy genre loader failed:", error);
     el.genreOptions.replaceChildren();
