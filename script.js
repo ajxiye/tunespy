@@ -319,18 +319,23 @@
   }
 
   function chartEntryId(entry) {
-    const raw = String(entry && entry.id || "");
-    try {
-      const parsed = new URL(raw);
-      const queryId = parsed.searchParams.get("i");
-      if (queryId && /^\d+$/.test(queryId)) return queryId;
-      const parts = parsed.pathname.match(/\d+/g);
-      if (parts && parts.length) return parts[parts.length - 1];
-    } catch { /* some RSS feeds provide the numeric ID directly */ }
-    return raw.match(/\d+/)?.[0] || "";
+    const candidates = [entry && entry.url, entry && entry.id];
+    for (const candidate of candidates) {
+      const raw = String(candidate || "").trim();
+      if (!raw) continue;
+      try {
+        const parsed = new URL(raw);
+        const queryId = parsed.searchParams.get("i");
+        if (queryId && /^\d+$/.test(queryId)) return queryId;
+        const pathIds = parsed.pathname.match(/\d+/g);
+        if (pathIds && pathIds.length) return pathIds[pathIds.length - 1];
+      } catch { /* RSS can return a bare numeric track ID */ }
+      if (/^\d+$/.test(raw)) return raw;
+    }
+    return "";
   }
 
-  async function getChartFeed() {
+    async function getChartFeed() {
     if (state.chartRanks.size && Date.now() - state.chartSavedAt < 15 * 60 * 1000) {
       return state.chartRanks;
     }
