@@ -276,7 +276,7 @@
     }
   }
 
-  async function searchITunes(term, limit, signal) {
+  async function searchITunes(term, limit, signal, artistOnly) {
     const query = String(term || "").trim();
     if (!query) return [];
     const cacheKey = normalize(query) + "|" + limit + "|" + COUNTRY;
@@ -287,6 +287,7 @@
       term: query, media: "music", entity: "song", limit: String(limit),
       country: COUNTRY, explicit: "No"
     });
+    if (artistOnly) params.set("attribute","artistTerm");
     const requestUrl = API_URL + "?" + params.toString();
     let payload;
     let firstError;
@@ -594,7 +595,7 @@
         const artist=targets[index];
         el.setupStatus.textContent="searching "+(index+1)+" of "+targets.length+" artists...";
         try {
-          const results=await searchITunes(artist,60);
+          const results=await searchITunes(artist,60,null,true);
           results.forEach((song,searchIndex)=>{
             if(!artistCreditMatches(song.artistName,artist)) return;
             const key=song.trackId ? "id:"+song.trackId : recentKey(song);
@@ -828,7 +829,7 @@
     state.starting = true;
     el.start.disabled = true;
     if (el.retry) el.retry.hidden = true;
-    el.start.querySelector("span").textContent = "finding five tracks...";
+    el.start.querySelector("span").textContent = "finding tracks...";
     el.setupStatus.textContent = "connecting to the music catalogue...";
     el.setupStatus.classList.remove("is-error");
     try {
@@ -1222,6 +1223,7 @@
     el.game.hidden = true;
     el.home.hidden = true;
     el.finish.hidden = false;
+    if(el.shareRun) el.shareRun.textContent="share result ↗";
     el.finalScore.textContent = formatNumber(state.totalScore);
     el.correctCount.textContent = state.correctCount + "/" + state.roundCount;
     el.difficultyResult.textContent = state.difficulty;
@@ -1370,7 +1372,7 @@
     document.addEventListener("keydown",(event)=>{
       if(el.game.hidden||!state.round||state.round.answered||event.repeat) return;
       const target=event.target;
-      if(target&&(/INPUT|TEXTAREA|SELECT/.test(target.tagName)||target.isContentEditable)) return;
+      if(target&&(/INPUT|TEXTAREA|SELECT|BUTTON|A/.test(target.tagName)||target.isContentEditable)) return;
       if(event.code==="Space") { event.preventDefault(); togglePlayback(); return; }
       const unlockMap={"1":0.1,"2":0.5,"3":1,"4":3};
       if(Object.prototype.hasOwnProperty.call(unlockMap,event.key)) unlockTo(unlockMap[event.key]);
